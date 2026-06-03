@@ -1,4 +1,4 @@
-import { Trophy, Star, Zap, Award, Target, BookOpen } from 'lucide-react';
+import { Trophy } from 'lucide-react';
 
 const ACHIEVEMENTS = [
   { id: 'a1', title: 'First Upload', description: 'Uploaded your first resume', icon: '📄', earned: true, level: 'beginner', earnedAt: '2024-01-15' },

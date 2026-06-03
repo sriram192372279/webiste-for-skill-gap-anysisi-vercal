@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { COMPANIES } from '../data/staticData';
-import { Building2, ExternalLink, ChevronDown, ChevronUp, Clock, Zap } from 'lucide-react';
+import { Building2, ChevronDown, ChevronUp, Clock, Zap } from 'lucide-react';
 
 export default function CompaniesPage() {
   const [selected, setSelected] = useState<string | null>(null);
