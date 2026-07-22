@@ -37,7 +37,7 @@ export default function QuestionsPage() {
         {CATEGORIES.map(cat => (
           <button key={cat} onClick={() => setCategory(cat)}
             className={`px-3 py-1.5 rounded-lg text-xs font-medium capitalize transition-all ${category === cat ? 'text-white' : 'text-slate-400 hover:text-white'}`}
-            style={category === cat ? { background: 'linear-gradient(135deg,#0ea5e9,#d946ef)' } : { background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.08)' }}>
+            style={category === cat ? { background: 'linear-gradient(135deg, var(--theme-primary), var(--theme-secondary))' } : { background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.08)' }}>
             {cat === 'all' ? `All (${INTERVIEW_QUESTIONS.length})` : `${cat.toUpperCase()} (${INTERVIEW_QUESTIONS.filter(q => q.category === cat).length})`}
           </button>
         ))}
@@ -65,7 +65,7 @@ export default function QuestionsPage() {
               </button>
               {expanded === q.id && q.answer && (
                 <div className="px-4 pb-4 ml-7">
-                  <div className="p-3 rounded-xl text-xs text-slate-300 leading-relaxed font-mono" style={{ background: 'rgba(14,165,233,0.06)', border: '1px solid rgba(14,165,233,0.15)' }}>
+                  <div className="p-3 rounded-xl text-xs text-slate-300 leading-relaxed font-mono" style={{ background: 'rgba(var(--theme-primary-rgb),0.06)', border: '1px solid rgba(var(--theme-primary-rgb),0.15)' }}>
                     💡 {q.answer}
                   </div>
                 </div>

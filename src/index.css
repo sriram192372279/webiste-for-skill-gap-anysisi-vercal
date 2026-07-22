@@ -1,3 +1,4 @@
+/* SkillGap AI — Global Styles v1.0 */
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap');
 
 @tailwind base;
@@ -11,7 +12,23 @@
     --color-border: rgba(255, 255, 255, 0.08);
     --color-text: #e2e8f0;
     --color-muted: #64748b;
+    --theme-primary: #0ea5e9;
+    --theme-secondary: #d946ef;
+    --theme-primary-rgb: 14, 165, 233;
+    --theme-secondary-rgb: 217, 70, 239;
   }
+
+
+  [data-theme="midnight"] { --theme-primary: #1e3a8a; --theme-secondary: #3b82f6; --theme-primary-rgb: 30, 58, 138; --theme-secondary-rgb: 59, 130, 246; }
+  [data-theme="forest"] { --theme-primary: #064e3b; --theme-secondary: #10b981; --theme-primary-rgb: 6, 78, 59; --theme-secondary-rgb: 16, 185, 129; }
+  [data-theme="crimson"] { --theme-primary: #7f1d1d; --theme-secondary: #ef4444; --theme-primary-rgb: 127, 29, 29; --theme-secondary-rgb: 239, 68, 68; }
+  [data-theme="sunset"] { --theme-primary: #9a3412; --theme-secondary: #f97316; --theme-primary-rgb: 154, 52, 18; --theme-secondary-rgb: 249, 115, 22; }
+  [data-theme="amethyst"] { --theme-primary: #4c1d95; --theme-secondary: #8b5cf6; --theme-primary-rgb: 76, 29, 149; --theme-secondary-rgb: 139, 92, 246; }
+  [data-theme="ocean"] { --theme-primary: #083344; --theme-secondary: #06b6d4; --theme-primary-rgb: 8, 51, 68; --theme-secondary-rgb: 6, 182, 212; }
+  [data-theme="solar"] { --theme-primary: #713f12; --theme-secondary: #eab308; --theme-primary-rgb: 113, 63, 18; --theme-secondary-rgb: 234, 179, 8; }
+  [data-theme="rose"] { --theme-primary: #881337; --theme-secondary: #f43f5e; --theme-primary-rgb: 136, 19, 55; --theme-secondary-rgb: 244, 63, 94; }
+  [data-theme="monochrome"] { --theme-primary: #404040; --theme-secondary: #a3a3a3; --theme-primary-rgb: 64, 64, 64; --theme-secondary-rgb: 163, 163, 163; }
+
 
   .light {
     --color-bg: #f8fafc;
@@ -32,7 +49,8 @@
   }
 
   ::selection {
-    @apply bg-primary-500/30 text-primary-200;
+    background-color: rgba(var(--theme-primary-rgb), 0.3);
+    @apply text-primary-200;
   }
 
   ::-webkit-scrollbar {
@@ -56,9 +74,20 @@
 @layer components {
   /* Glass morphism cards */
   .glass-card {
-    @apply backdrop-blur-xl border border-white/10 rounded-2xl;
-    background: rgba(13, 20, 34, 0.7);
-    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.07);
+    @apply backdrop-blur-2xl rounded-2xl transition-all duration-500 relative overflow-hidden;
+    background: rgba(13, 20, 35, 0.35);
+    border: 1px solid rgba(255, 255, 255, 0.05);
+    border-top: 1px solid rgba(255, 255, 255, 0.12);
+    border-left: 1px solid rgba(255, 255, 255, 0.12);
+    box-shadow: 0 15px 35px -10px rgba(0, 0, 0, 0.6), inset 0 1px 1px rgba(255, 255, 255, 0.05);
+  }
+
+  .glass-card:hover {
+    transform: translateY(-4px) translateZ(0) scale(1.01);
+    box-shadow: 0 25px 45px -15px rgba(var(--theme-primary-rgb), 0.25), inset 0 1px 1px rgba(255, 255, 255, 0.15);
+    border-top: 1px solid rgba(255, 255, 255, 0.2);
+    border-left: 1px solid rgba(255, 255, 255, 0.2);
+    background: rgba(20, 27, 45, 0.45);
   }
 
   .glass-card-light {
@@ -70,33 +99,47 @@
   /* Gradient text */
   .gradient-text {
     @apply bg-clip-text text-transparent;
-    background-image: linear-gradient(135deg, #0ea5e9, #d946ef);
+    background-image: linear-gradient(135deg, var(--theme-primary), var(--theme-secondary));
   }
 
   .gradient-text-green {
     @apply bg-clip-text text-transparent;
-    background-image: linear-gradient(135deg, #00ff88, #0ea5e9);
+    background-image: linear-gradient(135deg, #00ff88, var(--theme-primary));
   }
 
   .gradient-text-orange {
     @apply bg-clip-text text-transparent;
-    background-image: linear-gradient(135deg, #ff6b35, #d946ef);
+    background-image: linear-gradient(135deg, #ff6b35, var(--theme-secondary));
   }
 
   /* Glow buttons */
   .btn-primary {
-    @apply relative overflow-hidden px-6 py-3 rounded-xl font-semibold text-white transition-all duration-300;
-    background: linear-gradient(135deg, #0ea5e9, #d946ef);
-    box-shadow: 0 4px 20px rgba(14, 165, 233, 0.4);
+    @apply relative overflow-hidden px-6 py-3 rounded-xl font-semibold text-white transition-all duration-500 transform-gpu;
+    background: linear-gradient(135deg, var(--theme-primary), var(--theme-secondary));
+    box-shadow: 0 6px 20px -5px rgba(var(--theme-primary-rgb), 0.5), inset 0 1px 1px rgba(255, 255, 255, 0.4);
+    text-shadow: 0 1px 2px rgba(0,0,0,0.2);
+  }
+
+  .btn-primary::before {
+    content: '';
+    position: absolute;
+    top: 0; left: -100%; width: 50%; height: 100%;
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.3), transparent);
+    transform: skewX(-20deg);
+    transition: left 0.7s ease;
+  }
+
+  .btn-primary:hover::before {
+    left: 150%;
   }
 
   .btn-primary:hover {
-    @apply scale-[1.02];
-    box-shadow: 0 6px 30px rgba(14, 165, 233, 0.6);
+    transform: translateY(-3px) scale(1.03);
+    box-shadow: 0 12px 30px -10px rgba(var(--theme-secondary-rgb), 0.6), inset 0 1px 1px rgba(255, 255, 255, 0.6);
   }
 
   .btn-primary:active {
-    @apply scale-[0.98];
+    transform: translateY(1px) scale(0.98);
   }
 
   .btn-secondary {
@@ -105,9 +148,10 @@
   }
 
   .btn-secondary:hover {
-    @apply border-primary-400/50 scale-[1.02];
-    background: rgba(14, 165, 233, 0.1);
-    box-shadow: 0 4px 20px rgba(14, 165, 233, 0.2);
+    @apply scale-[1.02];
+    border-color: rgba(var(--theme-primary-rgb), 0.5);
+    background: rgba(var(--theme-primary-rgb), 0.1);
+    box-shadow: 0 4px 20px rgba(var(--theme-primary-rgb), 0.2);
   }
 
   /* Score rings */
@@ -123,13 +167,13 @@
 
   .nav-item:hover {
     @apply text-white;
-    background: rgba(14, 165, 233, 0.1);
+    background: rgba(var(--theme-primary-rgb), 0.1);
   }
 
   .nav-item.active {
     @apply text-white;
-    background: linear-gradient(135deg, rgba(14, 165, 233, 0.2), rgba(217, 70, 239, 0.2));
-    border: 1px solid rgba(14, 165, 233, 0.3);
+    background: linear-gradient(135deg, rgba(var(--theme-primary-rgb), 0.2), rgba(var(--theme-secondary-rgb), 0.2));
+    border: 1px solid rgba(var(--theme-primary-rgb), 0.3);
   }
 
   /* Progress bar */
@@ -140,12 +184,18 @@
 
   .progress-fill {
     @apply h-full rounded-full transition-all duration-1000 ease-out;
-    background: linear-gradient(90deg, #0ea5e9, #d946ef);
+    background: linear-gradient(90deg, var(--theme-primary), var(--theme-secondary));
   }
 
   /* Stat card */
   .stat-card {
-    @apply glass-card p-5 flex flex-col gap-2;
+    @apply glass-card p-5 flex flex-col gap-2 relative z-10;
+    transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+  }
+  
+  .stat-card:hover {
+    transform: translateY(-6px) scale(1.03) rotateX(5deg) rotateY(-5deg);
+    z-index: 20;
   }
 
   /* Badge */
@@ -155,16 +205,16 @@
 
   .badge-blue {
     @apply badge;
-    background: rgba(14, 165, 233, 0.15);
+    background: rgba(var(--theme-primary-rgb), 0.15);
     color: #38bdf8;
-    border: 1px solid rgba(14, 165, 233, 0.3);
+    border: 1px solid rgba(var(--theme-primary-rgb), 0.3);
   }
 
   .badge-purple {
     @apply badge;
-    background: rgba(217, 70, 239, 0.15);
+    background: rgba(var(--theme-secondary-rgb), 0.15);
     color: #e879f9;
-    border: 1px solid rgba(217, 70, 239, 0.3);
+    border: 1px solid rgba(var(--theme-secondary-rgb), 0.3);
   }
 
   .badge-green {
@@ -191,9 +241,9 @@
   /* Section header */
   .section-label {
     @apply inline-flex items-center gap-2 px-4 py-1.5 rounded-full text-xs font-semibold tracking-wider uppercase mb-4;
-    background: rgba(14, 165, 233, 0.1);
+    background: rgba(var(--theme-primary-rgb), 0.1);
     color: #38bdf8;
-    border: 1px solid rgba(14, 165, 233, 0.2);
+    border: 1px solid rgba(var(--theme-primary-rgb), 0.2);
   }
 
   /* Gradient borders */
@@ -205,21 +255,21 @@
   .gradient-border::before {
     content: '';
     @apply absolute inset-0 rounded-2xl;
-    background: linear-gradient(135deg, rgba(14, 165, 233, 0.4), rgba(217, 70, 239, 0.4));
+    background: linear-gradient(135deg, rgba(var(--theme-primary-rgb), 0.4), rgba(var(--theme-secondary-rgb), 0.4));
     mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
     mask-composite: exclude;
     padding: 1px;
   }
 
   /* Neon glow effects */
-  .glow-blue { box-shadow: 0 0 20px rgba(14, 165, 233, 0.4); }
-  .glow-purple { box-shadow: 0 0 20px rgba(217, 70, 239, 0.4); }
+  .glow-blue { box-shadow: 0 0 20px rgba(var(--theme-primary-rgb), 0.4); }
+  .glow-purple { box-shadow: 0 0 20px rgba(var(--theme-secondary-rgb), 0.4); }
   .glow-green { box-shadow: 0 0 20px rgba(0, 255, 136, 0.3); }
 
   /* Animated background */
   .animated-bg {
-    background: radial-gradient(ellipse 80% 50% at 50% -20%, rgba(14, 165, 233, 0.15), transparent),
-                radial-gradient(ellipse 50% 80% at 80% 50%, rgba(217, 70, 239, 0.1), transparent),
+    background: radial-gradient(ellipse 80% 50% at 50% -20%, rgba(var(--theme-primary-rgb), 0.15), transparent),
+                radial-gradient(ellipse 50% 80% at 80% 50%, rgba(var(--theme-secondary-rgb), 0.1), transparent),
                 #070b14;
   }
 
@@ -244,7 +294,7 @@
   }
 
   .data-table tr:hover td {
-    background: rgba(14, 165, 233, 0.05);
+    background: rgba(var(--theme-primary-rgb), 0.05);
   }
 
   /* Input field */
@@ -256,8 +306,8 @@
   }
 
   .input-field:focus {
-    border-color: rgba(14, 165, 233, 0.5);
-    box-shadow: 0 0 0 3px rgba(14, 165, 233, 0.1);
+    border-color: rgba(var(--theme-primary-rgb), 0.5);
+    box-shadow: 0 0 0 3px rgba(var(--theme-primary-rgb), 0.1);
   }
 
   .input-field::placeholder {
@@ -292,7 +342,9 @@
 
   /* Loading spinner */
   .spinner {
-    @apply w-8 h-8 border-4 border-primary-500/30 border-t-primary-500 rounded-full animate-spin;
+    @apply w-8 h-8 border-4 rounded-full animate-spin;
+    border-color: rgba(var(--theme-primary-rgb), 0.3);
+    border-top-color: var(--theme-primary);
   }
 
   /* Timeline */
@@ -303,13 +355,13 @@
   .timeline-item::before {
     content: '';
     @apply absolute left-0 top-0 bottom-0 w-px;
-    background: linear-gradient(to bottom, rgba(14, 165, 233, 0.5), transparent);
+    background: linear-gradient(to bottom, rgba(var(--theme-primary-rgb), 0.5), transparent);
   }
 
   .timeline-dot {
     @apply absolute left-[-5px] top-1 w-[10px] h-[10px] rounded-full;
-    background: #0ea5e9;
-    box-shadow: 0 0 10px rgba(14, 165, 233, 0.5);
+    background: var(--theme-primary);
+    box-shadow: 0 0 10px rgba(var(--theme-primary-rgb), 0.5);
   }
 }
 
@@ -348,23 +400,27 @@
 .particles-bg {
   position: relative;
   overflow: hidden;
+  background-color: #050810;
+  perspective: 1000px;
 }
 
 .particles-bg::before {
   content: '';
   position: absolute;
-  inset: 0;
+  inset: -50%;
   background-image: 
-    radial-gradient(circle at 20% 80%, rgba(14, 165, 233, 0.08) 0%, transparent 50%),
-    radial-gradient(circle at 80% 20%, rgba(217, 70, 239, 0.08) 0%, transparent 50%),
-    radial-gradient(circle at 50% 50%, rgba(0, 255, 136, 0.04) 0%, transparent 70%);
+    radial-gradient(circle at 20% 80%, rgba(var(--theme-primary-rgb), 0.12) 0%, transparent 40%),
+    radial-gradient(circle at 80% 20%, rgba(var(--theme-secondary-rgb), 0.12) 0%, transparent 40%),
+    radial-gradient(circle at 50% 50%, rgba(0, 255, 136, 0.05) 0%, transparent 60%);
   pointer-events: none;
+  animation: float 20s infinite ease-in-out alternate;
+  z-index: 0;
 }
 
 /* Chart custom styles */
 .recharts-tooltip-wrapper .recharts-default-tooltip {
   background: rgba(13, 20, 34, 0.95) !important;
-  border: 1px solid rgba(14, 165, 233, 0.3) !important;
+  border: 1px solid rgba(var(--theme-primary-rgb), 0.3) !important;
   border-radius: 12px !important;
   padding: 12px !important;
 }
@@ -381,7 +437,31 @@
 
 .typing-text {
   overflow: hidden;
-  border-right: 2px solid #0ea5e9;
+  border-right: 2px solid var(--theme-primary);
   white-space: nowrap;
   animation: typing 3s steps(40) 1s both, blink 0.75s step-end infinite;
+}
+
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  #resume-preview, #resume-preview * {
+    visibility: visible;
+  }
+  #resume-preview {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 210mm;
+    min-height: 297mm;
+    margin: 0;
+    padding: 0;
+  }
+  html, body {
+    height: 297mm;
+    overflow: hidden;
+    margin: 0;
+    padding: 0;
+  }
 }

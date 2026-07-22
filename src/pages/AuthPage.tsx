@@ -69,7 +69,7 @@ export default function AuthPage() {
       <div className="w-full max-w-md relative z-10">
         {/* Brand Logo */}
         <div className="flex flex-col items-center mb-8 animate-slide-up">
-          <div className="w-12 h-12 rounded-2xl flex items-center justify-center mb-3 shadow-glow-blue" style={{ background: 'linear-gradient(135deg, #0ea5e9, #d946ef)' }}>
+          <div className="w-12 h-12 rounded-2xl flex items-center justify-center mb-3 shadow-glow-blue" style={{ background: 'linear-gradient(135deg, var(--theme-primary), var(--theme-secondary))' }}>
             <Zap size={24} className="text-white" />
           </div>
           <h1 className="text-3xl font-display font-black text-white tracking-tight">
@@ -81,7 +81,7 @@ export default function AuthPage() {
         {/* Glassmorphism Card */}
         <div className="glass-card p-8 border border-white/10 shadow-glass animate-slide-up relative">
           {/* Accent corner line */}
-          <div className="absolute top-0 left-0 right-0 h-[2px] rounded-t-2xl" style={{ background: 'linear-gradient(90deg, #0ea5e9, #d946ef)' }} />
+          <div className="absolute top-0 left-0 right-0 h-[2px] rounded-t-2xl" style={{ background: 'linear-gradient(90deg, var(--theme-primary), var(--theme-secondary))' }} />
 
           {/* Heading */}
           <div className="mb-6">

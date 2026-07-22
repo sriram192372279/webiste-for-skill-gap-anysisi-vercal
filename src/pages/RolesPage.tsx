@@ -15,11 +15,11 @@ export default function RolesPage() {
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Role List */}
-        <div className="lg:col-span-1 glass-card p-3 space-y-1 h-fit">
+        <div className="lg:col-span-1 glass-card p-3 space-y-1 max-h-[700px] overflow-y-auto pr-2">
           {ROLES.map(role => (
             <button key={role.id} onClick={() => setSelectedRole(role)}
               className={`w-full flex items-center gap-3 px-3 py-3 rounded-xl transition-all text-left group ${selectedRole.id === role.id ? 'text-white' : 'text-slate-400 hover:text-white hover:bg-white/5'}`}
-              style={selectedRole.id === role.id ? { background: 'linear-gradient(135deg,rgba(14,165,233,0.15),rgba(217,70,239,0.15))', border: '1px solid rgba(14,165,233,0.3)' } : {}}>
+              style={selectedRole.id === role.id ? { background: 'linear-gradient(135deg,rgba(var(--theme-primary-rgb),0.15),rgba(var(--theme-secondary-rgb),0.15))', border: '1px solid rgba(var(--theme-primary-rgb),0.3)' } : {}}>
               <Briefcase size={15} className={selectedRole.id === role.id ? 'text-primary-400' : 'text-slate-600 group-hover:text-slate-400'} />
               <span className="text-sm font-medium">{role.title}</span>
               <ChevronRight size={12} className={`ml-auto ${selectedRole.id === role.id ? 'text-primary-400' : 'opacity-0 group-hover:opacity-100'}`} />
@@ -30,7 +30,7 @@ export default function RolesPage() {
         {/* Role Detail */}
         <div className="lg:col-span-2 space-y-4">
           {/* Header */}
-          <div className="glass-card p-5" style={{ background: 'linear-gradient(135deg,rgba(14,165,233,0.08),rgba(217,70,239,0.08))' }}>
+          <div className="glass-card p-5" style={{ background: 'linear-gradient(135deg,rgba(var(--theme-primary-rgb),0.08),rgba(var(--theme-secondary-rgb),0.08))' }}>
             <h2 className="text-xl font-bold text-white mb-1">{selectedRole.title}</h2>
             <p className="text-slate-400 text-sm">{selectedRole.overview}</p>
             <div className="mt-3">
@@ -92,7 +92,7 @@ export default function RolesPage() {
           </div>
 
           {/* Future Scope */}
-          <div className="glass-card p-4" style={{ background: 'linear-gradient(135deg,rgba(0,255,136,0.05),rgba(14,165,233,0.05))' }}>
+          <div className="glass-card p-4" style={{ background: 'linear-gradient(135deg,rgba(0,255,136,0.05),rgba(var(--theme-primary-rgb),0.05))' }}>
             <h3 className="text-xs font-semibold text-green-400 uppercase tracking-wider mb-2">🚀 Future Scope</h3>
             <p className="text-sm text-slate-300">{selectedRole.futureScope}</p>
           </div>

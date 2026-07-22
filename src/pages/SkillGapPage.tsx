@@ -170,7 +170,7 @@ function SkillLearnCard({ skill, index }: { skill: string; index: number }) {
     return (
       <div className="glass-card p-4 flex items-center gap-3">
         <div className="w-7 h-7 rounded-lg flex items-center justify-center text-xs font-bold text-white flex-shrink-0"
-          style={{ background: 'linear-gradient(135deg,#0ea5e9,#d946ef)' }}>{index + 1}</div>
+          style={{ background: 'linear-gradient(135deg, var(--theme-primary), var(--theme-secondary))' }}>{index + 1}</div>
         <div className="flex-1">
           <p className="text-sm font-semibold text-white">{skill}</p>
           <p className="text-xs text-slate-500">Search on YouTube, official docs, and practice on LeetCode / HackerRank.</p>
@@ -189,7 +189,7 @@ function SkillLearnCard({ skill, index }: { skill: string; index: number }) {
         className="w-full p-4 flex items-center gap-3 text-left hover:bg-white/[0.02] transition-colors"
       >
         <div className="w-7 h-7 rounded-lg flex items-center justify-center text-xs font-bold text-white flex-shrink-0"
-          style={{ background: 'linear-gradient(135deg,#0ea5e9,#d946ef)' }}>{index + 1}</div>
+          style={{ background: 'linear-gradient(135deg, var(--theme-primary), var(--theme-secondary))' }}>{index + 1}</div>
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2">
             <p className="text-sm font-semibold text-white">{skill}</p>
@@ -242,7 +242,7 @@ export default function SkillGapPage() {
           <p className="text-slate-400 mt-1">See exactly which skills you're missing for your target role</p>
         </div>
         <div className="glass-card p-12 text-center flex flex-col items-center gap-4"
-          style={{ border: '2px dashed rgba(14,165,233,0.2)' }}>
+          style={{ border: '2px dashed rgba(var(--theme-primary-rgb),0.2)' }}>
           <Target size={48} className="text-primary-400/30" />
           <p className="text-slate-400 text-lg font-medium">No Analysis Available</p>
           <p className="text-slate-500 text-sm">Upload your resume and select a target job role first.</p>
