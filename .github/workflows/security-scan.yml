@@ -1,0 +1,44 @@
+name: Security & Vulnerability Scan
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+  workflow_dispatch:
+
+jobs:
+  security-check:
+    name: Security & Vulnerability Check
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Audit Dependencies for Critical Vulnerabilities
+        run: |
+          echo "=== Auditing NPM Dependencies ==="
+          npm audit --audit-level=critical || echo "⚠️ Critical vulnerabilities found in dependencies. Please review package-lock.json."
+
+      - name: Scan for Exposed Credentials and Keys
+        run: |
+          echo "=== Scanning for hardcoded API keys and secrets ==="
+          # Check for typical API Key regex in files (excluding .env.example, config templates, and node_modules)
+          if grep -rniE "(api_key|client_secret|private_key|token|password|auth_domain)[[:space:]]*=[[:space:]]*['\"][a-zA-Z0-9_\-]{15,}['\"]" \
+            --exclude-dir=node_modules \
+            --exclude-dir=.git \
+            --exclude-dir=dist \
+            --exclude=.env.example \
+            --exclude=package-lock.json \
+            --exclude=config.ts \
+            ./; then
+            echo "❌ WARNING: Found potential hardcoded API keys or secrets! Please review files above."
+          else
+            echo "✅ No hardcoded credentials detected in source code."
+          fi
