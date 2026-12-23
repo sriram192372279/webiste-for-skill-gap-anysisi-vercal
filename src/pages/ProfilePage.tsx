@@ -44,7 +44,8 @@ const BACKGROUND_STYLES = [
 ];
 
 const THEMES = [
-  { id: 'default', name: 'Default Dark', color1: 'var(--theme-primary)', color2: 'var(--theme-secondary)' },
+  { id: 'default', name: 'Present UI', color1: '#0ea5e9', color2: '#d946ef', desc: 'Original dark glass' },
+  { id: 'plain', name: 'Plain', color1: '#0c831f', color2: '#f4f6f8', desc: 'Clean unslop light' },
   { id: 'midnight', name: 'Midnight Blue', color1: '#1e3a8a', color2: '#3b82f6' },
   { id: 'forest', name: 'Emerald Forest', color1: '#064e3b', color2: '#10b981' },
   { id: 'crimson', name: 'Crimson Red', color1: '#7f1d1d', color2: '#ef4444' },
@@ -309,7 +310,9 @@ export default function ProfilePage() {
               </h3>
             </div>
 
-            <p className="text-sm text-slate-400">Customize the look and feel of your PDD Final App dashboard.</p>
+            <p className="text-sm text-slate-400">
+              Choose <strong>Present UI</strong> to keep your original dark glass design, or switch to <strong>Plain</strong> for a minimal light interface inspired by unslop.
+            </p>
             
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-4">
               {THEMES.map((theme) => {
@@ -324,13 +327,23 @@ export default function ProfilePage() {
                         : 'border-white/5 bg-transparent hover:border-white/20 hover:bg-white/5'
                     }`}
                   >
-                    <div 
-                      className="w-10 h-10 rounded-full shadow-lg"
-                      style={{ background: `linear-gradient(135deg, ${theme.color1}, ${theme.color2})` }}
+                    <div
+                      className="w-10 h-10 rounded-full border border-black/10"
+                      style={{
+                        background:
+                          theme.id === 'plain'
+                            ? 'linear-gradient(135deg, #0c831f 50%, #f4f6f8 50%)'
+                            : `linear-gradient(135deg, ${theme.color1}, ${theme.color2})`,
+                      }}
                     />
-                    <span className={`text-xs font-medium text-center ${isActive ? 'text-white' : 'text-slate-400'}`}>
-                      {theme.name}
-                    </span>
+                    <div className="text-center">
+                      <span className={`block text-xs font-medium ${isActive ? 'text-white' : 'text-slate-400'}`}>
+                        {theme.name}
+                      </span>
+                      {'desc' in theme && theme.desc && (
+                        <span className="block text-[10px] text-slate-500 mt-0.5">{theme.desc}</span>
+                      )}
+                    </div>
                     {isActive && (
                       <div className="absolute top-2 right-2 w-4 h-4 rounded-full bg-primary-500 flex items-center justify-center">
                         <Check size={10} className="text-white font-bold" />

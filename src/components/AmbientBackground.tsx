@@ -2,10 +2,11 @@ import { useEffect, useRef } from 'react';
 import { useApp } from '../context/AppContext';
 
 export default function AmbientBackground() {
-  const { backgroundStyle = 'aurora' } = useApp();
+  const { backgroundStyle = 'aurora', activeTheme } = useApp();
   const spotlightRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    if (activeTheme === 'plain') return;
     // Completely disable mouse tracking loop on touch devices / mobile to save CPU and battery
     const isTouch = typeof window !== 'undefined' && (
       'ontouchstart' in window || 
@@ -66,7 +67,12 @@ export default function AmbientBackground() {
       window.removeEventListener('mousemove', handleMouseMove);
       if (animId !== null) cancelAnimationFrame(animId);
     };
-  }, []);
+  }, [activeTheme]);
+
+  // Plain (unslop) theme: clean solid canvas with zero glowing orbs, grids, or noise
+  if (activeTheme === 'plain') {
+    return null;
+  }
 
   return (
     <div 

@@ -143,8 +143,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   // Save only user preferences to localStorage (never analysis data)
   useEffect(() => {
+    const isPlain = state.activeTheme === 'plain';
     const prefs = {
-      darkMode: true,
+      darkMode: !isPlain,
       selectedRole: state.selectedRole,
       selectedCompany: state.selectedCompany,
       selectedIndustry: state.selectedIndustry,
@@ -153,9 +154,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     };
     localStorage.setItem('skillgap_prefs', JSON.stringify(prefs));
     document.documentElement.setAttribute('data-theme', state.activeTheme);
-    document.documentElement.setAttribute('data-bg-style', state.backgroundStyle);
-    document.documentElement.classList.add('dark');
-    document.documentElement.classList.remove('light');
+    document.documentElement.setAttribute('data-bg-style', isPlain ? 'minimal' : state.backgroundStyle);
+    if (isPlain) {
+      document.documentElement.classList.add('light', 'theme-plain');
+      document.documentElement.classList.remove('dark');
+    } else {
+      document.documentElement.classList.add('dark');
+      document.documentElement.classList.remove('light', 'theme-plain');
+    }
   }, [state.selectedRole, state.selectedCompany, state.selectedIndustry, state.activeTheme, state.backgroundStyle]);
 
   // Firebase Auth + Real-Time Firestore Live Sync (Flipkart-style cross-device sync)

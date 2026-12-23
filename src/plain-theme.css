@@ -1,0 +1,282 @@
+/* ============================================================================
+   PLAIN THEME (unslop — https://github.com/heydamir/unslop + Blinkit minimal)
+   Activated via Settings → Appearance & Themes → "Plain" (data-theme="plain").
+   Leaves Present UI (default) and all other dark themes 100% untouched.
+   ============================================================================ */
+[data-theme="plain"] {
+  --color-bg: #f4f6f8;
+  --color-surface: #ffffff;
+  --color-border: #e5e7eb;
+  --color-text: #1c1c1c;
+  --color-muted: #6b7280;
+  --theme-primary: #0c831f;
+  --theme-secondary: #15803d;
+  --theme-primary-rgb: 12, 131, 31;
+  --theme-secondary-rgb: 21, 128, 61;
+  color-scheme: light;
+}
+
+[data-theme="plain"] body {
+  background: #f4f6f8 !important;
+  color: #1c1c1c !important;
+}
+
+[data-theme="plain"] ::selection {
+  background-color: rgba(12, 131, 31, 0.16);
+  color: #0c831f;
+}
+
+[data-theme="plain"] ::-webkit-scrollbar-track {
+  background: #f4f6f8;
+}
+
+[data-theme="plain"] ::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+}
+
+[data-theme="plain"] ::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
+
+/* Kill ambient glow orbs / meshes / blurs in Plain mode */
+[data-theme="plain"] .ambient-bg-root,
+[data-theme="plain"] .aurora-orb,
+[data-theme="plain"] .ambient-horizon-beam,
+[data-theme="plain"] .cyber-grid-canvas,
+[data-theme="plain"] .ambient-starfield-canvas,
+[data-theme="plain"] .ambient-noise-texture,
+[data-theme="plain"] .ambient-cursor-spotlight {
+  display: none !important;
+}
+
+/* Flat crisp white cards with 1px hairline border (zero glass haze, zero hover bounce) */
+[data-theme="plain"] .glass-card,
+[data-theme="plain"] .glass-card-light {
+  background: #ffffff !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border: 1px solid #e5e7eb !important;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04) !important;
+  transform: none !important;
+}
+
+[data-theme="plain"] .glass-card:hover {
+  background: #ffffff !important;
+  border-color: #d1d5db !important;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.06) !important;
+  transform: none !important;
+}
+
+/* Crisp flat top navbar & sidebar */
+[data-theme="plain"] header {
+  background: #ffffff !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border-bottom: 1px solid #e5e7eb !important;
+}
+
+[data-theme="plain"] header > div input {
+  color: #1c1c1c !important;
+}
+
+[data-theme="plain"] .apple-glass-sidebar,
+[data-theme="plain"] aside {
+  background: #ffffff !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border-right: 1px solid #e5e7eb !important;
+  box-shadow: none !important;
+}
+
+[data-theme="plain"] .apple-glass-profile {
+  background: #f9fafb !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border: 1px solid #e5e7eb !important;
+  box-shadow: none !important;
+}
+
+/* Flat solid primary/secondary buttons — zero shine sweep, zero neon shadow */
+[data-theme="plain"] .btn-primary {
+  background: #0c831f !important;
+  color: #ffffff !important;
+  box-shadow: none !important;
+  text-shadow: none !important;
+  transform: none !important;
+}
+
+[data-theme="plain"] .btn-primary::before {
+  display: none !important;
+}
+
+[data-theme="plain"] .btn-primary:hover {
+  background: #0a6f1a !important;
+  box-shadow: none !important;
+  transform: none !important;
+}
+
+[data-theme="plain"] .btn-secondary {
+  background: #ffffff !important;
+  color: #1c1c1c !important;
+  border: 1px solid #d1d5db !important;
+  backdrop-filter: none !important;
+  box-shadow: none !important;
+  transform: none !important;
+}
+
+[data-theme="plain"] .btn-secondary:hover {
+  background: #f3f4f6 !important;
+  color: #1c1c1c !important;
+  border-color: #9ca3af !important;
+  box-shadow: none !important;
+  transform: none !important;
+}
+
+/* Replace neon gradient text with clean solid ink */
+[data-theme="plain"] .gradient-text,
+[data-theme="plain"] .gradient-text-green,
+[data-theme="plain"] .gradient-text-orange {
+  background: none !important;
+  -webkit-text-fill-color: #1c1c1c !important;
+  color: #1c1c1c !important;
+}
+
+/* Neutralize glowing accent blobs inside cards */
+[data-theme="plain"] .blur-3xl,
+[data-theme="plain"] .blur-2xl {
+  display: none !important;
+}
+
+/* Crisp light-mode typography & borders across all existing Tailwind pages */
+[data-theme="plain"] .text-white {
+  color: #1c1c1c !important;
+}
+
+/* Preserve crisp white ink on solid colored buttons, pills & avatars */
+[data-theme="plain"] .btn-primary,
+[data-theme="plain"] .btn-primary .text-white,
+[data-theme="plain"] .bg-primary-500,
+[data-theme="plain"] .bg-primary-600,
+[data-theme="plain"] .bg-emerald-600,
+[data-theme="plain"] .bg-green-600,
+[data-theme="plain"] .bg-red-500,
+[data-theme="plain"] .bg-red-600,
+[data-theme="plain"] .bg-indigo-600,
+[data-theme="plain"] .bg-blue-600,
+[data-theme="plain"] button[style*="background: linear-gradient"],
+[data-theme="plain"] div[style*="background: linear-gradient"] > svg,
+[data-theme="plain"] div[style*="background: linear-gradient"] .text-white {
+  color: #ffffff !important;
+}
+
+[data-theme="plain"] .text-slate-100,
+[data-theme="plain"] .text-slate-200 {
+  color: #1f2937 !important;
+}
+
+[data-theme="plain"] .text-slate-300 {
+  color: #374151 !important;
+}
+
+[data-theme="plain"] .text-slate-400,
+[data-theme="plain"] .text-slate-500,
+[data-theme="plain"] .text-slate-600 {
+  color: #6b7280 !important;
+}
+
+[data-theme="plain"] .text-primary-300,
+[data-theme="plain"] .text-primary-400 {
+  color: #0c831f !important;
+}
+
+[data-theme="plain"] .text-secondary-300,
+[data-theme="plain"] .text-secondary-400 {
+  color: #15803d !important;
+}
+
+[data-theme="plain"] .text-green-300,
+[data-theme="plain"] .text-green-400,
+[data-theme="plain"] .text-emerald-300,
+[data-theme="plain"] .text-emerald-400 {
+  color: #0c831f !important;
+}
+
+[data-theme="plain"] .text-amber-300,
+[data-theme="plain"] .text-amber-400,
+[data-theme="plain"] .text-yellow-300,
+[data-theme="plain"] .text-yellow-400 {
+  color: #b45309 !important;
+}
+
+[data-theme="plain"] .text-red-300,
+[data-theme="plain"] .text-red-400 {
+  color: #dc2626 !important;
+}
+
+[data-theme="plain"] .border-white\/5,
+[data-theme="plain"] .border-white\/10,
+[data-theme="plain"] .border-white\/15,
+[data-theme="plain"] .border-white\/20,
+[data-theme="plain"] .border-dark-600,
+[data-theme="plain"] .border-dark-700,
+[data-theme="plain"] .border-slate-700,
+[data-theme="plain"] .border-slate-800 {
+  border-color: #e5e7eb !important;
+}
+
+[data-theme="plain"] .bg-dark-900,
+[data-theme="plain"] .bg-dark-950,
+[data-theme="plain"] .bg-slate-950 {
+  background-color: #f4f6f8 !important;
+}
+
+[data-theme="plain"] .bg-dark-800,
+[data-theme="plain"] .bg-dark-700,
+[data-theme="plain"] .bg-slate-900,
+[data-theme="plain"] .bg-slate-800 {
+  background-color: #f0f2f5 !important;
+}
+
+[data-theme="plain"] .bg-white\/5,
+[data-theme="plain"] .bg-white\/\[0\.03\],
+[data-theme="plain"] .bg-white\/\[0\.04\] {
+  background-color: #f4f6f8 !important;
+}
+
+[data-theme="plain"] .bg-white\/10 {
+  background-color: #eef1f4 !important;
+}
+
+/* Form fields & inputs in Plain mode */
+[data-theme="plain"] input,
+[data-theme="plain"] textarea,
+[data-theme="plain"] select {
+  background-color: #ffffff;
+  color: #1c1c1c;
+  border-color: #d1d5db;
+}
+
+[data-theme="plain"] input::placeholder,
+[data-theme="plain"] textarea::placeholder {
+  color: #9ca3af;
+}
+
+[data-theme="plain"] .section-label {
+  background: #e8f5e9 !important;
+  color: #0c831f !important;
+  border: 1px solid #bbf7d0 !important;
+}
+
+[data-theme="plain"] footer {
+  background: #ffffff !important;
+  border-top: 1px solid #e5e7eb !important;
+}
+
+[data-theme="plain"] .recharts-text,
+[data-theme="plain"] .recharts-cartesian-axis-tick-value {
+  fill: #4b5563 !important;
+}
+
+[data-theme="plain"] .recharts-cartesian-grid line {
+  stroke: #e5e7eb !important;
+}
