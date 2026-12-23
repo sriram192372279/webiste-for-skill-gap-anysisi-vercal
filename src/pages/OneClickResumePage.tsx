@@ -45,7 +45,29 @@ async function extractText(file: File): Promise<string> {
     for (let i = 1; i <= pdf.numPages; i++) {
       const page = await pdf.getPage(i);
       const tc = await page.getTextContent();
-      out += tc.items.map((it: any) => it.str || '').join(' ') + '\n';
+      const pageLines: string[] = [];
+      let currentLine = '';
+      let lastY: number | null = null;
+      for (const item of tc.items as any[]) {
+        const str = item.str || '';
+        const y = Array.isArray(item.transform) ? Math.round(item.transform[5]) : null;
+        if (lastY !== null && y !== null && Math.abs(y - lastY) > 4) {
+          if (currentLine.trim()) pageLines.push(currentLine.trim());
+          currentLine = str;
+        } else {
+          currentLine +=
+            (currentLine && str && !currentLine.endsWith(' ') && !str.startsWith(' ') ? ' ' : '') + str;
+        }
+        if (item.hasEOL) {
+          if (currentLine.trim()) pageLines.push(currentLine.trim());
+          currentLine = '';
+          lastY = null;
+        } else if (y !== null) {
+          lastY = y;
+        }
+      }
+      if (currentLine.trim()) pageLines.push(currentLine.trim());
+      out += pageLines.join('\n') + '\n';
     }
     return out.trim();
   }
@@ -57,12 +79,9 @@ export default function OneClickResumePage() {
     user,
     resumeText,
     resumeScore,
-    skillGap,
     selectedRole,
     selectedCompany,
     selectedIndustry,
-    jobDescription,
-    analyzeResume,
     setSelectedRole,
     setSelectedCompany,
     setActiveModule,
@@ -131,16 +150,7 @@ export default function OneClickResumePage() {
 
       setResult(completed);
 
-      // Update app state & sync live to Firestore / Android
-      analyzeResume(
-        completed.updatedText,
-        role,
-        company,
-        selectedIndustry || 'Technology & Software',
-        jobDescription,
-        `${completed.parsedHeader.name.replace(/\s+/g, '_')}_Completed_ATS.pdf`
-      );
-
+      // Keep the user's original uploaded resume untouched (do NOT overwrite or sync generated output over it!)
       if (autoDownload) {
         await downloadCompletedResumePdf(completed, role);
       }
@@ -281,7 +291,7 @@ export default function OneClickResumePage() {
           <div className="glass-card p-6 space-y-4 border border-emerald-500/30">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2 text-emerald-400 font-bold text-sm">
-                <CheckCircle2 size={18} /> Completed Resume Ready &amp; Synced Live
+                <CheckCircle2 size={18} /> Completed Resume PDF Ready (original upload unchanged)
               </div>
               <div className="flex flex-wrap items-center gap-2 text-xs font-bold">
                 <span className="px-3 py-1 rounded-lg bg-white/10 text-slate-300">
@@ -341,7 +351,9 @@ export default function OneClickResumePage() {
                   <div style={{ fontSize: '22px', fontWeight: 800, color: '#111827' }}>{result.parsedHeader.name}</div>
                   <div style={{ fontSize: '13px', fontWeight: 600, color: '#0c831f', marginTop: '3px' }}>{role}</div>
                   <div style={{ fontSize: '11px', color: '#4b5563', marginTop: '6px' }}>
-                    {result.parsedHeader.email} &nbsp;|&nbsp; {result.parsedHeader.phone} &nbsp;|&nbsp; {result.parsedHeader.linkedin} &nbsp;|&nbsp; {result.parsedHeader.github}
+                    {[result.parsedHeader.email, result.parsedHeader.phone, result.parsedHeader.linkedin, result.parsedHeader.github]
+                      .filter(Boolean)
+                      .join('  |  ')}
                   </div>
                 </div>
                 <div style={{ height: '1px', background: '#111827', marginBottom: '14px' }} />
@@ -354,52 +366,83 @@ export default function OneClickResumePage() {
                 <h3 style={{ fontSize: '11px', fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#0c831f', borderBottom: '1.5px solid #e5e7eb', paddingBottom: '4px', marginBottom: '8px' }}>
                   Technical Skills
                 </h3>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginBottom: '16px' }}>
-                  {[...result.sections.matchedSkills, ...result.sections.addedSkills].map((sk, idx) => (
-                    <span
-                      key={idx}
-                      style={{ padding: '3px 9px', borderRadius: '4px', background: '#f3f4f6', border: '1px solid #e5e7eb', fontSize: '11px', color: '#111827' }}
-                    >
-                      {sk}
-                    </span>
+                <div style={{ marginBottom: '16px' }}>
+                  {result.sections.skillGroups.map((g, idx) => (
+                    <p key={idx} style={{ fontSize: '12px', color: '#1f2937', marginBottom: '5px', lineHeight: 1.55 }}>
+                      <strong style={{ color: '#111827' }}>{g.category}:</strong> {g.skills.join(', ')}
+                    </p>
                   ))}
+                  {result.sections.addedSkills.length > 0 && (
+                    <p style={{ fontSize: '10.5px', color: '#6b7280', marginTop: '6px' }}>
+                      <em>Newly added target skills: {result.sections.addedSkills.join(', ')}. Keep only skills you can discuss in interviews.</em>
+                    </p>
+                  )}
                 </div>
 
-                <h3 style={{ fontSize: '11px', fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#0c831f', borderBottom: '1.5px solid #e5e7eb', paddingBottom: '4px', marginBottom: '8px' }}>
-                  Work Experience
-                </h3>
-                <ul style={{ paddingLeft: '18px', fontSize: '12px', color: '#1f2937', marginBottom: '16px', listStyleType: 'disc' }}>
-                  {result.sections.experienceBullets.map((b, i) => (
-                    <li key={i} style={{ marginBottom: '6px' }}>{b}</li>
-                  ))}
-                </ul>
+                {result.sections.experienceLines.length > 0 && (
+                  <>
+                    <h3 style={{ fontSize: '11px', fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#0c831f', borderBottom: '1.5px solid #e5e7eb', paddingBottom: '4px', marginBottom: '8px' }}>
+                      Work Experience
+                    </h3>
+                    <ul style={{ paddingLeft: '18px', fontSize: '12px', color: '#1f2937', marginBottom: '16px', listStyleType: 'disc' }}>
+                      {result.sections.experienceLines.map((b, i) => (
+                        <li key={i} style={{ marginBottom: '5px' }}>{b}</li>
+                      ))}
+                    </ul>
+                  </>
+                )}
 
-                <h3 style={{ fontSize: '11px', fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#0c831f', borderBottom: '1.5px solid #e5e7eb', paddingBottom: '4px', marginBottom: '8px' }}>
-                  Projects
-                </h3>
-                <ul style={{ paddingLeft: '18px', fontSize: '12px', color: '#1f2937', marginBottom: '16px', listStyleType: 'disc' }}>
-                  {result.sections.projectBullets.map((b, i) => (
-                    <li key={i} style={{ marginBottom: '6px' }}>{b}</li>
-                  ))}
-                </ul>
+                {result.sections.projectLines.length > 0 && (
+                  <>
+                    <h3 style={{ fontSize: '11px', fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#0c831f', borderBottom: '1.5px solid #e5e7eb', paddingBottom: '4px', marginBottom: '8px' }}>
+                      Projects
+                    </h3>
+                    <ul style={{ paddingLeft: '18px', fontSize: '12px', color: '#1f2937', marginBottom: '16px', listStyleType: 'disc' }}>
+                      {result.sections.projectLines.map((b, i) => (
+                        <li key={i} style={{ marginBottom: '5px' }}>{b}</li>
+                      ))}
+                    </ul>
+                  </>
+                )}
 
-                <h3 style={{ fontSize: '11px', fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#0c831f', borderBottom: '1.5px solid #e5e7eb', paddingBottom: '4px', marginBottom: '8px' }}>
-                  Education
-                </h3>
-                <div style={{ fontSize: '12px', color: '#1f2937', marginBottom: '16px' }}>
-                  {result.sections.educationLines.map((e, i) => (
-                    <div key={i} style={{ marginBottom: '4px' }}>{e}</div>
-                  ))}
-                </div>
+                {result.sections.educationLines.length > 0 && (
+                  <>
+                    <h3 style={{ fontSize: '11px', fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#0c831f', borderBottom: '1.5px solid #e5e7eb', paddingBottom: '4px', marginBottom: '8px' }}>
+                      Education
+                    </h3>
+                    <div style={{ fontSize: '12px', color: '#1f2937', marginBottom: '16px' }}>
+                      {result.sections.educationLines.map((e, i) => (
+                        <div key={i} style={{ marginBottom: '4px' }}>{e}</div>
+                      ))}
+                    </div>
+                  </>
+                )}
 
-                <h3 style={{ fontSize: '11px', fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#0c831f', borderBottom: '1.5px solid #e5e7eb', paddingBottom: '4px', marginBottom: '8px' }}>
-                  Certifications &amp; Achievements
-                </h3>
-                <ul style={{ paddingLeft: '18px', fontSize: '12px', color: '#1f2937', listStyleType: 'disc' }}>
-                  {result.sections.certificationLines.map((c, i) => (
-                    <li key={i} style={{ marginBottom: '6px' }}>{c}</li>
-                  ))}
-                </ul>
+                {result.sections.certificationLines.length > 0 && (
+                  <>
+                    <h3 style={{ fontSize: '11px', fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#0c831f', borderBottom: '1.5px solid #e5e7eb', paddingBottom: '4px', marginBottom: '8px' }}>
+                      Certifications &amp; Achievements
+                    </h3>
+                    <ul style={{ paddingLeft: '18px', fontSize: '12px', color: '#1f2937', listStyleType: 'disc' }}>
+                      {result.sections.certificationLines.map((c, i) => (
+                        <li key={i} style={{ marginBottom: '5px' }}>{c}</li>
+                      ))}
+                    </ul>
+                  </>
+                )}
+
+                {result.sections.extraLines.length > 0 && (
+                  <>
+                    <h3 style={{ fontSize: '11px', fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#0c831f', borderBottom: '1.5px solid #e5e7eb', paddingBottom: '4px', margin: '16px 0 8px 0' }}>
+                      Additional Information
+                    </h3>
+                    <div style={{ fontSize: '12px', color: '#1f2937' }}>
+                      {result.sections.extraLines.map((x, i) => (
+                        <div key={i} style={{ marginBottom: '4px' }}>{x}</div>
+                      ))}
+                    </div>
+                  </>
+                )}
               </div>
             </div>
           </div>

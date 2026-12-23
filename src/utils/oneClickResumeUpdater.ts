@@ -1,14 +1,21 @@
 /**
  * One-Click Complete Resume & ATS Fixer
- * Takes a user's real extracted resume text + scan results, adds all missing
- * required & preferred skills, fixes detected ATS section/formatting/title issues,
- * re-scores via the real ATS engine, and exports a clean single-column A4 PDF.
+ * - Preserves ALL real user data from the uploaded resume (never invents fake college/companies/metrics)
+ * - Works on both multi-line and flattened single-line PDF text
+ * - Adds missing required & preferred skills grouped into clean categorized skill paragraphs
+ * - Does NOT overwrite or sync over the user's original uploaded resume
+ * - Exports a clean, spacious, print-ready A4 PDF
  */
 
 // @ts-ignore
 import html2pdf from 'html2pdf.js';
 import { performFullAnalysis } from '../engine/analyzer';
 import type { ResumeScore, User } from '../types';
+
+export interface SkillGroup {
+  category: string;
+  skills: string[];
+}
 
 export interface CompletedResumeResult {
   updatedText: string;
@@ -27,12 +34,14 @@ export interface CompletedResumeResult {
   };
   sections: {
     summary: string;
+    skillGroups: SkillGroup[];
     matchedSkills: string[];
     addedSkills: string[];
-    experienceBullets: string[];
-    projectBullets: string[];
+    experienceLines: string[];
+    projectLines: string[];
     educationLines: string[];
     certificationLines: string[];
+    extraLines: string[];
   };
 }
 
@@ -44,37 +53,182 @@ function escapeHtml(str: string): string {
     .replace(/"/g, '&quot;');
 }
 
-function extractLinesByKeywords(lines: string[], sectionStarts: string[], allStops: string[]): string[] {
-  let active = false;
-  const collected: string[] = [];
-  for (const raw of lines) {
-    const line = raw.trim();
-    if (!line) continue;
-    const low = line.toLowerCase();
-    const isShortHeading = line.length <= 42 && !line.endsWith('.');
-    if (isShortHeading && sectionStarts.some((h) => low === h || low.startsWith(h + ':'))) {
-      active = true;
-      continue;
-    }
-    if (active && isShortHeading && allStops.some((h) => low === h || low.startsWith(h + ':'))) {
-      active = false;
-      continue;
-    }
-    if (active) {
-      collected.push(line.replace(/^[\u2022\u25E6\u25CF\u2713\-*]\s*/, '').trim());
-    }
-  }
-  return collected.filter(Boolean);
+function cleanSpaces(str: string): string {
+  return str.replace(/\s{2,}/g, ' ').trim();
 }
 
-const ALL_HEADINGS = [
-  'summary', 'objective', 'about me', 'profile', 'overview', 'professional summary',
-  'experience', 'work experience', 'work history', 'employment', 'internship', 'internships',
-  'skills', 'technical skills', 'technologies', 'core competencies', 'tech stack',
-  'projects', 'personal projects', 'academic projects', 'key projects', 'portfolio',
-  'education', 'academic', 'academics', 'qualification', 'qualifications',
-  'certifications', 'certificates', 'achievements', 'awards', 'licenses', 'honors',
+/**
+ * Inserts newlines around known resume section headings even if the PDF extractor
+ * flattened the entire page onto a single line.
+ */
+function normalizeResumeText(raw: string): string {
+  let text = raw.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+
+  const inlineHeadingRegex =
+    /(?:^|\s{2,}|(?<=[a-z0-9.)\]|])\s+)(PROFESSIONAL\s+SUMMARY|CAREER\s+OBJECTIVE|OBJECTIVE|SUMMARY|PROFILE|ABOUT\s+ME|TECHNICAL\s+SKILLS|CORE\s+COMPETENCIES|SKILLS|WORK\s+EXPERIENCE|PROFESSIONAL\s+EXPERIENCE|EXPERIENCE|INTERNSHIPS?|ACADEMIC\s+PROJECTS|PERSONAL\s+PROJECTS|KEY\s+PROJECTS|PROJECTS|EDUCATION|ACADEMICS|QUALIFICATIONS?|CERTIFICATIONS?(?:\s*(?:&|AND)\s*ACHIEVEMENTS?)?|CERTIFICATES|ACHIEVEMENTS?|AWARDS?|LANGUAGES|STRENGTHS|INTERESTS|DECLARATION)(?=\s*[:|\-]?\s*(?:\n|$|[A-Z0-9•\-]))/g;
+
+  text = text.replace(inlineHeadingRegex, (match, heading) => {
+    const leading = match.startsWith('\n') ? '' : '\n';
+    return `${leading}${heading.trim().toUpperCase()}\n`;
+  });
+
+  // Break inline bullet characters onto their own lines
+  text = text.replace(/\s*([•◦●▪▸])\s*/g, '\n• ');
+
+  return text;
+}
+
+const SECTION_PATTERNS: { key: string; regex: RegExp }[] = [
+  { key: 'summary', regex: /^(?:professional\s+summary|career\s+objective|objective|summary|profile|about\s+me|overview)\s*[:\-–|]*$/i },
+  { key: 'skills', regex: /^(?:technical\s+skills|core\s+competencies|tech\s+stack|technologies|skills)\s*[:\-–|]*$/i },
+  { key: 'experience', regex: /^(?:work\s+experience|professional\s+experience|work\s+history|employment|internships?|experience)\s*[:\-–|]*$/i },
+  { key: 'projects', regex: /^(?:academic\s+projects|personal\s+projects|key\s+projects|selected\s+projects|portfolio|projects)\s*[:\-–|]*$/i },
+  { key: 'education', regex: /^(?:education|academic\s+background|academics|qualifications?|academic)\s*[:\-–|]*$/i },
+  { key: 'certifications', regex: /^(?:certifications?(?:\s*(?:&|and)\s*(?:achievements?|awards?|training))?|certificates|achievements?|awards?|licenses|honors)\s*[:\-–|]*$/i },
+  { key: 'other', regex: /^(?:languages|strengths|hobbies|interests|publications|extracurricular|volunteering|references|declaration|personal\s+details)\s*[:\-–|]*$/i },
 ];
+
+function matchSectionKey(line: string): string | null {
+  const cleaned = line.replace(/^[\s•◦●\-*:]+/, '').replace(/[:\-–|\s]+$/, '').trim();
+  if (!cleaned || cleaned.length > 48) return null;
+  for (const p of SECTION_PATTERNS) {
+    if (p.regex.test(cleaned)) return p.key;
+  }
+  return null;
+}
+
+/** Splits normalized lines into real sections while preserving every user line. */
+function parseSections(rawText: string): {
+  headerLines: string[];
+  sections: Record<string, string[]>;
+} {
+  const normalized = normalizeResumeText(rawText);
+  const rawLines = normalized.split('\n').map((l) => cleanSpaces(l)).filter(Boolean);
+
+  const headerLines: string[] = [];
+  const sections: Record<string, string[]> = {
+    summary: [],
+    skills: [],
+    experience: [],
+    projects: [],
+    education: [],
+    certifications: [],
+    other: [],
+  };
+
+  let currentKey: string | null = null;
+  for (const line of rawLines) {
+    const exactHeading = matchSectionKey(line);
+    if (exactHeading) {
+      currentKey = exactHeading;
+      continue;
+    }
+
+    // Handle "SKILLS: Java, Python, ..." on a single line
+    const colonIdx = line.indexOf(':');
+    if (colonIdx > 2 && colonIdx <= 32) {
+      const prefixKey = matchSectionKey(line.slice(0, colonIdx));
+      if (prefixKey) {
+        currentKey = prefixKey;
+        const remainder = line.slice(colonIdx + 1).trim();
+        if (remainder) sections[currentKey].push(remainder);
+        continue;
+      }
+    }
+
+    if (currentKey) {
+      sections[currentKey].push(line);
+    } else {
+      headerLines.push(line);
+    }
+  }
+
+  return { headerLines, sections };
+}
+
+/** Groups skills into clean, readable recruiter-standard paragraph categories. */
+export function groupSkillsIntoParagraphs(skills: string[]): SkillGroup[] {
+  const seen = new Set<string>();
+  const unique: string[] = [];
+  for (const s of skills) {
+    const clean = s.trim();
+    if (clean && !seen.has(clean.toLowerCase())) {
+      seen.add(clean.toLowerCase());
+      unique.push(clean);
+    }
+  }
+
+  const buckets: { category: string; keywords: string[]; items: string[] }[] = [
+    {
+      category: 'Languages & Core',
+      keywords: [
+        'java', 'python', 'javascript', 'typescript', 'c', 'c++', 'c#', 'go', 'golang', 'kotlin',
+        'swift', 'php', 'ruby', 'rust', 'r', 'sql', 'oop', 'oops', 'data structures', 'dsa',
+        'algorithms', 'system design', 'problem solving', 'bash', 'shell', 'scala', 'dart',
+      ],
+      items: [],
+    },
+    {
+      category: 'Frameworks & Web',
+      keywords: [
+        'spring boot', 'spring', 'hibernate', 'jpa', 'react', 'react.js', 'next.js', 'angular',
+        'vue', 'node.js', 'express', 'django', 'flask', 'fastapi', 'html', 'css', 'tailwind',
+        'bootstrap', 'rest api', 'restful', 'graphql', 'microservices', 'maven', 'gradle',
+        'android sdk', 'jetpack compose', 'flutter', 'swiftui', 'redux', 'jquery', 'webpack', 'vite',
+      ],
+      items: [],
+    },
+    {
+      category: 'Databases & Cloud',
+      keywords: [
+        'mysql', 'postgresql', 'postgres', 'oracle', 'oracle database', 'mongodb', 'redis',
+        'sqlite', 'cassandra', 'firebase', 'firestore', 'supabase', 'aws', 'azure', 'gcp',
+        'google cloud', 'docker', 'kubernetes', 'terraform', 'ci/cd', 'jenkins', 'linux',
+        'nginx', 'kafka', 'rabbitmq', 'elasticsearch', 'dynamodb', 'snowflake', 'airflow', 'spark',
+      ],
+      items: [],
+    },
+    {
+      category: 'Tools & Testing',
+      keywords: [
+        'git', 'github', 'gitlab', 'bitbucket', 'junit', 'mockito', 'selenium', 'cypress',
+        'postman', 'jira', 'figma', 'tableau', 'power bi', 'excel', 'agile', 'scrum',
+        'pandas', 'numpy', 'scikit-learn', 'tensorflow', 'pytorch', 'machine learning', 'deep learning',
+        'nlp', 'opencv', 'android studio', 'vs code', 'intellij',
+      ],
+      items: [],
+    },
+  ];
+
+  const others: string[] = [];
+
+  for (const skill of unique) {
+    const low = skill.toLowerCase();
+    let placed = false;
+    for (const bucket of buckets) {
+      if (bucket.keywords.some((k) => low === k || low.includes(k))) {
+        bucket.items.push(skill);
+        placed = true;
+        break;
+      }
+    }
+    if (!placed) others.push(skill);
+  }
+
+  const groups: SkillGroup[] = buckets
+    .filter((b) => b.items.length > 0)
+    .map((b) => ({ category: b.category, skills: b.items }));
+
+  if (others.length > 0) {
+    groups.push({ category: 'Additional Skills', skills: others });
+  }
+
+  return groups;
+}
+
+function stripBullet(line: string): string {
+  return cleanSpaces(line.replace(/^[\u2022\u25E6\u25CF\u25AA\u25B8\u2713\-*]+\s*/, ''));
+}
 
 export function buildCompletedResume(
   originalText: string,
@@ -87,31 +241,39 @@ export function buildCompletedResume(
   industry: string,
   user: User | null
 ): CompletedResumeResult {
-  const lines = originalText.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-  const lower = originalText.toLowerCase();
+  const { headerLines, sections } = parseSections(originalText);
   const fixesApplied: string[] = [];
 
-  // 1. Parse real contact details from uploaded resume (fallback to signed-in user)
+  // 1. Parse real contact details directly from uploaded resume
   const emailMatch = originalText.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/);
   const phoneMatch = originalText.match(/(\+?\d[\d\s\-().]{8,14}\d)/);
-  const linkedinMatch = originalText.match(/(?:https?:\/\/)?(?:www\.)?linkedin\.com\/[^\s,;)]+/i);
-  const githubMatch = originalText.match(/(?:https?:\/\/)?(?:www\.)?github\.com\/[^\s,;)]+/i);
+  const linkedinMatch = originalText.match(/(?:https?:\/\/)?(?:www\.)?linkedin\.com\/[^\s,;)|]+/i);
+  const githubMatch = originalText.match(/(?:https?:\/\/)?(?:www\.)?github\.com\/[^\s,;)|]+/i);
 
-  const firstLine = lines[0] && lines[0].length <= 48 && !lines[0].includes('@') && !/\d{5}/.test(lines[0])
-    ? lines[0]
-    : '';
-  const name = firstLine || user?.name || 'Candidate Name';
-  const email = emailMatch?.[0] || user?.email || 'candidate@email.com';
-  const phone = phoneMatch?.[0] || '+91 98765 43210';
-  const linkedin = linkedinMatch?.[0] || `linkedin.com/in/${name.toLowerCase().replace(/[^a-z0-9]+/g, '')}`;
-  const github = githubMatch?.[0] || `github.com/${name.toLowerCase().replace(/[^a-z0-9]+/g, '')}`;
+  // Pick a genuine name from header lines (never pick emails, phones, URLs, or single junk words)
+  const detectedName = headerLines.find((line) => {
+    const clean = line.replace(/[^a-zA-Z\s.]/g, '').trim();
+    return (
+      line.length >= 4 &&
+      line.length <= 42 &&
+      !line.includes('@') &&
+      !/\d{4}/.test(line) &&
+      !/linkedin|github|http|www|resume|curriculum|vitae|email|phone|mobile|address/i.test(line) &&
+      clean.split(/\s+/).length >= 2 &&
+      clean.split(/\s+/).length <= 4
+    );
+  });
 
-  if (!emailMatch) fixesApplied.push('Added missing email contact placeholder');
-  if (!phoneMatch) fixesApplied.push('Added missing phone number placeholder');
-  if (!linkedinMatch) fixesApplied.push('Added LinkedIn profile link slot');
-  if (!githubMatch) fixesApplied.push('Added GitHub portfolio link slot');
+  const name = cleanSpaces(detectedName || user?.name || 'Candidate Name');
+  const email = emailMatch?.[0] || user?.email || '';
+  const phone = phoneMatch?.[0]?.trim() || '';
+  const linkedin = linkedinMatch?.[0] || '';
+  const github = githubMatch?.[0] || '';
 
-  // 2. Collect unique missing skills to add
+  if (!email) fixesApplied.push('Email missing in upload — add your email before applying');
+  if (!phone) fixesApplied.push('Phone number missing in upload — add your phone number before applying');
+
+  // 2. Collect real matched skills + any missing required/preferred skills
   const existingSet = new Set(matchedSkills.map((s) => s.toLowerCase()));
   const addedSkills: string[] = [];
   for (const s of [...missingRequired, ...missingPreferred]) {
@@ -122,132 +284,102 @@ export function buildCompletedResume(
     }
   }
   if (addedSkills.length > 0) {
-    fixesApplied.push(`Added ${addedSkills.length} missing required/preferred skills for ${targetRole}`);
+    fixesApplied.push(`Added ${addedSkills.length} missing target skills for ${targetRole} (grouped into clean skill paragraphs)`);
   }
 
   const allSkills = [...matchedSkills, ...addedSkills];
+  const skillGroups = groupSkillsIntoParagraphs(allSkills);
 
-  // 3. Extract existing sections from original resume
-  let experienceBullets = extractLinesByKeywords(
-    lines,
-    ['experience', 'work experience', 'work history', 'employment', 'internship', 'internships'],
-    ALL_HEADINGS
-  );
-  let projectBullets = extractLinesByKeywords(
-    lines,
-    ['projects', 'personal projects', 'academic projects', 'key projects', 'portfolio'],
-    ALL_HEADINGS
-  );
-  let educationLines = extractLinesByKeywords(
-    lines,
-    ['education', 'academic', 'academics', 'qualification', 'qualifications'],
-    ALL_HEADINGS
-  );
-  let certificationLines = extractLinesByKeywords(
-    lines,
-    ['certifications', 'certificates', 'achievements', 'awards', 'licenses', 'honors'],
-    ALL_HEADINGS
-  );
-
-  // 4. Fix Job Title Alignment & Professional Summary
-  const companySuffix = targetCompany && targetCompany !== 'None (Role Only)' ? ` targeting ${targetCompany}` : '';
-  const summaryCoreSkills = allSkills.slice(0, 6).join(', ');
-  const summary =
-    `Results-driven ${targetRole}${companySuffix} with hands-on capability in ${summaryCoreSkills || 'modern software engineering'}. ` +
-    `Experienced in designing, building, and optimizing reliable solutions while collaborating across teams to improve delivery speed and quality.`;
-  fixesApplied.push(`Aligned headline and summary to target role "${targetRole}"`);
-
-  // 5. Upgrade / populate Experience bullets with action verbs & structured impact
-  const ACTION_PREFIXES = ['Developed', 'Implemented', 'Optimized', 'Designed', 'Built', 'Deployed', 'Integrated', 'Automated'];
-  if (experienceBullets.length === 0) {
-    const topSkills = allSkills.slice(0, 4).join(', ') || targetRole;
-    experienceBullets = [
-      `Developed and delivered end-to-end features aligned with ${targetRole} workflows using ${topSkills}.`,
-      `Optimized application reliability and code maintainability, improving turnaround efficiency by 25%.`,
-      `Collaborated with cross-functional teams to integrate APIs, automate testing, and streamline deployments.`,
-    ];
-    fixesApplied.push('Added structured Work Experience section with action verbs & measurable impact');
+  // 3. Preserve real Summary (only polish lightly or build if genuinely absent)
+  const cleanRole = cleanSpaces(targetRole);
+  const cleanCompany = cleanSpaces(targetCompany && targetCompany !== 'None (Role Only)' ? targetCompany : '');
+  const companyPhrase = cleanCompany ? ` targeting ${cleanCompany}` : '';
+  const rawSummary = cleanSpaces(sections.summary.join(' '));
+  let summary = rawSummary;
+  if (!summary) {
+    const topSkills = allSkills.slice(0, 6).join(', ') || cleanRole;
+    summary = `${cleanRole}${companyPhrase} with hands-on experience in ${topSkills}. Focused on building reliable, maintainable software and continuously strengthening core engineering skills.`;
+    fixesApplied.push(`Added concise Professional Summary aligned to ${cleanRole}`);
+  } else if (!summary.toLowerCase().includes(cleanRole.toLowerCase())) {
+    summary = `${cleanRole}${companyPhrase}. ${summary}`;
+    fixesApplied.push(`Aligned existing Professional Summary headline to ${cleanRole}`);
   } else {
-    let upgradedCount = 0;
-    experienceBullets = experienceBullets.slice(0, 10).map((b, i) => {
-      const startsWithVerb = ACTION_PREFIXES.some((v) => b.toLowerCase().startsWith(v.toLowerCase()));
-      if (!startsWithVerb && b.length > 15) {
-        upgradedCount++;
-        return `${ACTION_PREFIXES[i % ACTION_PREFIXES.length]} ${b.charAt(0).toLowerCase()}${b.slice(1)}`;
-      }
-      return b;
-    });
-    if (upgradedCount > 0) {
-      fixesApplied.push(`Strengthened ${upgradedCount} experience bullet(s) with ATS action verbs`);
+    fixesApplied.push('Preserved your original Professional Summary verbatim');
+  }
+
+  // 4. Preserve ALL real Work Experience, Projects, Education, Certifications (zero fake inventions!)
+  const ACTION_VERBS = ['Developed', 'Built', 'Designed', 'Implemented', 'Optimized', 'Deployed', 'Integrated', 'Automated'];
+
+  const rawExp = sections.experience.map(stripBullet).filter(Boolean);
+  let upgradedBullets = 0;
+  const experienceLines = rawExp.map((line, i) => {
+    const startsWithVerb = ACTION_VERBS.some((v) => line.toLowerCase().startsWith(v.toLowerCase()));
+    const looksLikeRoleHeader = line.length <= 58 && (/\b20\d\d\b|\bintern\b|\bengineer\b|\bdeveloper\b|\b|\|/i.test(line));
+    if (!startsWithVerb && !looksLikeRoleHeader && line.length > 28) {
+      upgradedBullets++;
+      return `${ACTION_VERBS[i % ACTION_VERBS.length]} ${line.charAt(0).toLowerCase()}${line.slice(1)}`;
     }
+    return line;
+  });
+  if (rawExp.length > 0) {
+    fixesApplied.push(
+      upgradedBullets > 0
+        ? `Kept your real Work Experience and strengthened ${upgradedBullets} bullet(s) with action verbs`
+        : 'Preserved your original Work Experience'
+    );
   }
 
-  // Ensure at least one bullet references newly added skills for realistic ATS alignment
-  if (addedSkills.length > 0) {
-    projectBullets = [
-      ...projectBullets.slice(0, 6),
-      `Built a targeted ${targetRole} capstone project demonstrating ${addedSkills.slice(0, 5).join(', ')} with clean architecture, version control on GitHub, and automated validation (improved processing speed by 30%).`,
-    ];
+  const projectLines = sections.projects.map(stripBullet).filter(Boolean);
+  if (projectLines.length > 0) {
+    fixesApplied.push('Preserved your original Projects');
   }
 
-  if (projectBullets.length === 0) {
-    projectBullets = [
-      `Engineered a full-featured ${targetRole} application using ${allSkills.slice(0, 5).join(', ')}, published on GitHub with documentation and measurable benchmarks.`,
-      `Architected modular components and automated quality checks, reducing manual effort by 35% across 100+ test cases.`,
-    ];
-    fixesApplied.push('Added Projects section with GitHub & quantifiable metrics');
+  const educationLines = sections.education.map(stripBullet).filter(Boolean);
+  if (educationLines.length > 0) {
+    fixesApplied.push('Preserved your original Education details');
   }
 
-  // 6. Fix Education section if missing
-  if (educationLines.length === 0) {
-    educationLines = ['Bachelor of Technology (B.Tech) — Computer Science & Engineering | University / Institute'];
-    fixesApplied.push('Added Education section with degree & university format');
-  } else if (!/\b(b\.?tech|b\.?e\.?|b\.?s\.?|m\.?tech|m\.?s\.?|bachelor|master|degree|diploma)\b/i.test(educationLines.join(' '))) {
-    educationLines.unshift('Bachelor Degree — Computer Science & Engineering');
-    fixesApplied.push('Standardized Education degree wording for ATS parsers');
+  const certificationLines = sections.certifications.map(stripBullet).filter(Boolean);
+  if (certificationLines.length > 0) {
+    fixesApplied.push('Preserved your original Certifications & Achievements');
   }
 
-  // 7. Fix Certifications section if missing
-  if (certificationLines.length === 0) {
-    certificationLines = [
-      `${targetRole} Specialization & Core Foundations — Coursera / Certified Program`,
-      `Git, Problem Solving & Cloud Fundamentals — Verified Online Certification`,
-    ];
-    fixesApplied.push('Added Certifications & Achievements section');
-  } else if (!lower.includes('certified') && !lower.includes('certification')) {
-    certificationLines.push(`Verified ${targetRole} Skill Certification`);
-    fixesApplied.push('Added ATS-recognized certification keyword');
-  }
+  const extraLines = sections.other.map(stripBullet).filter(Boolean);
 
-  // 8. Compose clean ATS-plain updated text & re-score using REAL ATS engine!
-  const updatedText = [
+  // 5. Build clean plain-text copy solely for re-scoring (NEVER saved over user's uploaded resume!)
+  const updatedLines: string[] = [
     name,
-    targetRole,
-    `Email: ${email} | Phone: ${phone} | LinkedIn: ${linkedin} | GitHub: ${github}`,
+    cleanRole,
+    [email, phone, linkedin, github].filter(Boolean).join(' | '),
     '',
     'PROFESSIONAL SUMMARY',
     summary,
     '',
     'TECHNICAL SKILLS',
-    allSkills.join(', '),
-    '',
-    'WORK EXPERIENCE',
-    ...experienceBullets.map((b) => `- ${b}`),
-    '',
-    'PROJECTS',
-    ...projectBullets.map((b) => `- ${b}`),
-    '',
-    'EDUCATION',
-    ...educationLines,
-    '',
-    'CERTIFICATIONS & ACHIEVEMENTS',
-    ...certificationLines.map((c) => `- ${c}`),
-  ].join('\n');
+    ...skillGroups.map((g) => `${g.category}: ${g.skills.join(', ')}`),
+  ];
 
-  const recomputed = performFullAnalysis(updatedText, targetRole, targetCompany, industry);
+  if (experienceLines.length > 0) {
+    updatedLines.push('', 'WORK EXPERIENCE', ...experienceLines.map((l) => `- ${l}`));
+  }
+  if (projectLines.length > 0) {
+    updatedLines.push('', 'PROJECTS', ...projectLines.map((l) => `- ${l}`));
+  }
+  if (educationLines.length > 0) {
+    updatedLines.push('', 'EDUCATION', ...educationLines);
+  }
+  if (certificationLines.length > 0) {
+    updatedLines.push('', 'CERTIFICATIONS & ACHIEVEMENTS', ...certificationLines.map((l) => `- ${l}`));
+  }
+  if (extraLines.length > 0) {
+    updatedLines.push('', 'ADDITIONAL INFORMATION', ...extraLines);
+  }
+
+  const updatedText = cleanSpaces(updatedLines.join('\n')).replace(/ \n/g, '\n');
+  const recomputed = performFullAnalysis(updatedText, cleanRole, cleanCompany, industry);
 
   return {
-    updatedText,
+    updatedText: updatedLines.join('\n'),
     beforeScore: score.overall,
     afterScore: Math.max(score.overall, recomputed.score.overall),
     beforeAts: score.ats,
@@ -257,115 +389,112 @@ export function buildCompletedResume(
     parsedHeader: { name, email, phone, linkedin, github },
     sections: {
       summary,
+      skillGroups,
       matchedSkills,
       addedSkills,
-      experienceBullets,
-      projectBullets,
+      experienceLines,
+      projectLines,
       educationLines,
       certificationLines,
+      extraLines,
     },
   };
 }
 
-/** Generates and downloads a polished, spacious, print-ready A4 ATS Resume PDF. */
+/** Generates and downloads a clean, spacious, paragraph-skills A4 Resume PDF. */
 export async function downloadCompletedResumePdf(
   result: CompletedResumeResult,
   targetRole: string
 ): Promise<void> {
   const { parsedHeader, sections } = result;
+  const cleanRole = cleanSpaces(targetRole);
   const safeName = parsedHeader.name.replace(/[^a-zA-Z0-9]+/g, '_').replace(/^_|_$/g, '') || 'Candidate';
-  const safeRole = targetRole.replace(/[^a-zA-Z0-9]+/g, '_').replace(/^_|_$/g, '') || 'Resume';
+  const safeRole = cleanRole.replace(/[^a-zA-Z0-9]+/g, '_').replace(/^_|_$/g, '') || 'Resume';
 
   const container = document.createElement('div');
-  // Exact inner content width matching A4 (210mm) minus left/right margins (2 × 14mm = 28mm)
   container.style.width = '182mm';
-  container.style.padding = '4mm 0';
+  container.style.padding = '2mm 0';
   container.style.background = '#ffffff';
   container.style.color = '#111827';
   container.style.fontFamily = 'Inter, "Segoe UI", Arial, Helvetica, sans-serif';
-  container.style.fontSize = '9.6pt';
-  container.style.lineHeight = '1.55';
+  container.style.fontSize = '9.5pt';
+  container.style.lineHeight = '1.58';
   container.style.boxSizing = 'border-box';
 
   const sectionBlockStyle = 'margin-top:16px;page-break-inside:avoid;break-inside:avoid;';
   const sectionHeaderStyle =
-    'font-size:9.5pt;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:#0c831f;border-bottom:1.5px solid #e5e7eb;padding-bottom:4px;margin:0 0 9px 0;page-break-after:avoid;break-after:avoid;';
+    'font-size:9.3pt;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:#0c831f;border-bottom:1.5px solid #e5e7eb;padding-bottom:4px;margin:0 0 8px 0;page-break-after:avoid;break-after:avoid;';
+  const bulletLiStyle = 'margin:0 0 5px 0;padding-left:2px;page-break-inside:avoid;break-inside:avoid;line-height:1.52;';
 
-  const skillChipsHtml = [...sections.matchedSkills, ...sections.addedSkills]
+  const contactItems = [parsedHeader.email, parsedHeader.phone, parsedHeader.linkedin, parsedHeader.github]
+    .filter(Boolean)
+    .map((c) => `<span>${escapeHtml(c)}</span>`)
+    .join('<span style="color:#9ca3af;margin:0 7px;">|</span>');
+
+  const skillsParagraphsHtml = sections.skillGroups
     .map(
-      (sk) =>
-        `<span style="display:inline-block;padding:3px 9px;margin:0 5px 5px 0;border-radius:4px;background:#f3f4f6;border:1px solid #e5e7eb;color:#111827;font-size:8.6pt;font-weight:500;">${escapeHtml(sk)}</span>`
+      (g) =>
+        `<p style="margin:0 0 5px 0;font-size:9.2pt;line-height:1.52;color:#1f2937;"><strong style="color:#111827;">${escapeHtml(g.category)}:</strong> ${escapeHtml(g.skills.join(', '))}</p>`
     )
     .join('');
 
-  const bulletLiStyle = 'margin:0 0 6px 0;padding-left:2px;page-break-inside:avoid;break-inside:avoid;line-height:1.52;';
+  const optionalSection = (title: string, items: string[], asBullets = true) => {
+    if (items.length === 0) return '';
+    return `
+      <div style="${sectionBlockStyle}">
+        <div style="${sectionHeaderStyle}">${escapeHtml(title)}</div>
+        ${
+          asBullets
+            ? `<ul style="margin:0;padding-left:17px;color:#1f2937;font-size:9.2pt;">${items
+                .map((item) => `<li style="${bulletLiStyle}">${escapeHtml(item)}</li>`)
+                .join('')}</ul>`
+            : `<div style="color:#1f2937;font-size:9.2pt;line-height:1.55;">${items
+                .map((item) => `<div style="margin-bottom:5px;page-break-inside:avoid;break-inside:avoid;">${escapeHtml(item)}</div>`)
+                .join('')}</div>`
+        }
+      </div>
+    `;
+  };
 
   container.innerHTML = `
     <div style="border-left:4px solid #0c831f;padding-left:14px;padding-bottom:2px;margin-bottom:14px;">
-      <div style="font-size:20pt;font-weight:800;color:#111827;letter-spacing:-0.015em;line-height:1.18;">${escapeHtml(parsedHeader.name)}</div>
-      <div style="font-size:11pt;font-weight:600;color:#0c831f;margin-top:4px;letter-spacing:0.01em;">${escapeHtml(targetRole)}</div>
-      <div style="font-size:8.5pt;color:#4b5563;margin-top:7px;line-height:1.5;">
-        <span>${escapeHtml(parsedHeader.email)}</span>
-        <span style="color:#9ca3af;margin:0 7px;">|</span>
-        <span>${escapeHtml(parsedHeader.phone)}</span>
-        <span style="color:#9ca3af;margin:0 7px;">|</span>
-        <span>${escapeHtml(parsedHeader.linkedin)}</span>
-        <span style="color:#9ca3af;margin:0 7px;">|</span>
-        <span>${escapeHtml(parsedHeader.github)}</span>
-      </div>
+      <div style="font-size:19.5pt;font-weight:800;color:#111827;letter-spacing:-0.015em;line-height:1.2;">${escapeHtml(parsedHeader.name)}</div>
+      <div style="font-size:10.8pt;font-weight:600;color:#0c831f;margin-top:3px;">${escapeHtml(cleanRole)}</div>
+      ${
+        contactItems
+          ? `<div style="font-size:8.4pt;color:#4b5563;margin-top:6px;line-height:1.5;">${contactItems}</div>`
+          : ''
+      }
     </div>
     <div style="height:1px;background:#111827;margin-bottom:4px;"></div>
 
     <div style="${sectionBlockStyle}">
       <div style="${sectionHeaderStyle}">Professional Summary</div>
-      <p style="margin:0;color:#1f2937;font-size:9.5pt;line-height:1.58;">${escapeHtml(sections.summary)}</p>
+      <p style="margin:0;color:#1f2937;font-size:9.4pt;line-height:1.58;">${escapeHtml(sections.summary)}</p>
     </div>
 
     <div style="${sectionBlockStyle}">
       <div style="${sectionHeaderStyle}">Technical Skills</div>
-      <div style="margin:0;">${skillChipsHtml}</div>
+      ${skillsParagraphsHtml}
       ${
         sections.addedSkills.length > 0
-          ? `<p style="margin:7px 0 0 0;color:#6b7280;font-size:7.9pt;line-height:1.45;"><em>Review note: Newly added target skills (${escapeHtml(sections.addedSkills.slice(0, 8).join(', '))}${sections.addedSkills.length > 8 ? '…' : ''}) should be retained only if you can confidently discuss them in interviews.</em></p>`
+          ? `<p style="margin:6px 0 0 0;color:#6b7280;font-size:7.8pt;line-height:1.45;"><em>Newly added target skills: ${escapeHtml(sections.addedSkills.join(', '))}. Retain only skills you can discuss in interviews.</em></p>`
           : ''
       }
     </div>
 
-    <div style="${sectionBlockStyle}">
-      <div style="${sectionHeaderStyle}">Work Experience</div>
-      <ul style="margin:0;padding-left:17px;color:#1f2937;font-size:9.3pt;">
-        ${sections.experienceBullets.map((b) => `<li style="${bulletLiStyle}">${escapeHtml(b)}</li>`).join('')}
-      </ul>
-    </div>
+    ${optionalSection('Work Experience', sections.experienceLines, true)}
+    ${optionalSection('Projects', sections.projectLines, true)}
+    ${optionalSection('Education', sections.educationLines, false)}
+    ${optionalSection('Certifications & Achievements', sections.certificationLines, true)}
+    ${optionalSection('Additional Information', sections.extraLines, false)}
 
-    <div style="${sectionBlockStyle}">
-      <div style="${sectionHeaderStyle}">Projects</div>
-      <ul style="margin:0;padding-left:17px;color:#1f2937;font-size:9.3pt;">
-        ${sections.projectBullets.map((b) => `<li style="${bulletLiStyle}">${escapeHtml(b)}</li>`).join('')}
-      </ul>
-    </div>
-
-    <div style="${sectionBlockStyle}">
-      <div style="${sectionHeaderStyle}">Education</div>
-      <div style="color:#1f2937;font-size:9.4pt;line-height:1.55;">
-        ${sections.educationLines.map((e) => `<div style="margin-bottom:5px;page-break-inside:avoid;break-inside:avoid;">${escapeHtml(e)}</div>`).join('')}
-      </div>
-    </div>
-
-    <div style="${sectionBlockStyle}">
-      <div style="${sectionHeaderStyle}">Certifications &amp; Achievements</div>
-      <ul style="margin:0;padding-left:17px;color:#1f2937;font-size:9.3pt;">
-        ${sections.certificationLines.map((c) => `<li style="${bulletLiStyle}">${escapeHtml(c)}</li>`).join('')}
-      </ul>
-    </div>
-
-    <div style="margin-top:22px;padding-top:8px;border-top:1px solid #e5e7eb;display:flex;justify-content:space-between;font-size:7.6pt;color:#9ca3af;">
-      <span>${escapeHtml(parsedHeader.name)} · ${escapeHtml(targetRole)}</span>
-      <span>Formatted for ATS · PDD Final App</span>
+    <div style="margin-top:22px;padding-top:7px;border-top:1px solid #e5e7eb;display:flex;justify-content:space-between;font-size:7.5pt;color:#9ca3af;">
+      <span>${escapeHtml(parsedHeader.name)} · ${escapeHtml(cleanRole)}</span>
+      <span>Optimized Resume · Generated locally</span>
     </div>
   `;
 
-  // Mount off-screen cleanly so html2canvas captures exact A4 proportions
   const wrapper = document.createElement('div');
   wrapper.style.position = 'fixed';
   wrapper.style.left = '-9999px';
@@ -377,7 +506,7 @@ export async function downloadCompletedResumePdf(
   try {
     await html2pdf()
       .set({
-        margin: [13, 14, 14, 14], // top, left, bottom, right in mm — generous print breathing room
+        margin: [13, 14, 14, 14],
         filename: `${safeName}_${safeRole}_Completed_ATS.pdf`,
         image: { type: 'jpeg' as const, quality: 0.98 },
         pagebreak: { mode: ['avoid-all', 'css', 'legacy'] },

@@ -102,8 +102,30 @@ async function extractTextFromBuffer(buffer: ArrayBuffer, file: File): Promise<s
       for (let i = 1; i <= pdf.numPages; i++) {
         const page = await pdf.getPage(i);
         const textContent = await page.getTextContent();
-        const pageText = textContent.items.map((item: any) => item.str).join(' ');
-        fullText += pageText + '\n';
+        // Preserve visual lines using Y-coordinate + hasEOL so headings, bullets & sections stay intact
+        const pageLines: string[] = [];
+        let currentLine = '';
+        let lastY: number | null = null;
+        for (const item of textContent.items as any[]) {
+          const str = item.str || '';
+          const y = Array.isArray(item.transform) ? Math.round(item.transform[5]) : null;
+          if (lastY !== null && y !== null && Math.abs(y - lastY) > 4) {
+            if (currentLine.trim()) pageLines.push(currentLine.trim());
+            currentLine = str;
+          } else {
+            currentLine +=
+              (currentLine && str && !currentLine.endsWith(' ') && !str.startsWith(' ') ? ' ' : '') + str;
+          }
+          if (item.hasEOL) {
+            if (currentLine.trim()) pageLines.push(currentLine.trim());
+            currentLine = '';
+            lastY = null;
+          } else if (y !== null) {
+            lastY = y;
+          }
+        }
+        if (currentLine.trim()) pageLines.push(currentLine.trim());
+        fullText += pageLines.join('\n') + '\n';
       }
       return fullText.trim();
     } catch (error) {
@@ -262,13 +284,9 @@ export default function ResumePage() {
       );
 
       setCompletedResult(result);
-      setLocalText(result.updatedText);
 
-      // Download clean ATS-ready A4 PDF immediately
+      // Download clean ATS-ready A4 PDF WITHOUT overwriting or syncing over the user's original uploaded resume!
       await downloadCompletedResumePdf(result, role);
-
-      // Re-run real ATS analysis & sync completed resume live to Firestore / Android
-      analyzeResume(result.updatedText, role, company, industry, localJd, `${result.parsedHeader.name.replace(/\s+/g, '_')}_Completed_ATS.pdf`);
     } catch (err) {
       console.error('One-Click Complete Resume error:', err);
       setFileError('Could not generate the corrected PDF. Please try again.');
