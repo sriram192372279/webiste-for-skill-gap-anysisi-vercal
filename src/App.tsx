@@ -19,6 +19,7 @@ import HistoryPage from './pages/HistoryPage';
 import AdminPage from './pages/AdminPage';
 import AuthPage from './pages/AuthPage';
 import ResumeMakerPage from './pages/ResumeMakerPage';
+import OneClickResumePage from './pages/OneClickResumePage';
 import ProfilePage from './pages/ProfilePage';
 import { Loader, Zap, AlertTriangle } from 'lucide-react';
 import { WindowManagerProvider } from './context/WindowManagerContext';
@@ -39,6 +40,7 @@ const MODULE_MAP: Record<string, React.ComponentType> = {
   history: HistoryPage,
   admin: AdminPage,
   'resume-maker': ResumeMakerPage,
+  'one-click-resume': OneClickResumePage,
   settings: ProfilePage,
   profile: ProfilePage,
 };

@@ -267,7 +267,7 @@ export function buildCompletedResume(
   };
 }
 
-/** Generates and downloads a clean, single-column, ATS-compliant A4 PDF. */
+/** Generates and downloads a polished, spacious, print-ready A4 ATS Resume PDF. */
 export async function downloadCompletedResumePdf(
   result: CompletedResumeResult,
   targetRole: string
@@ -277,79 +277,113 @@ export async function downloadCompletedResumePdf(
   const safeRole = targetRole.replace(/[^a-zA-Z0-9]+/g, '_').replace(/^_|_$/g, '') || 'Resume';
 
   const container = document.createElement('div');
-  container.style.width = '194mm';
-  container.style.padding = '12mm 12mm';
+  // Exact inner content width matching A4 (210mm) minus left/right margins (2 × 14mm = 28mm)
+  container.style.width = '182mm';
+  container.style.padding = '4mm 0';
   container.style.background = '#ffffff';
   container.style.color = '#111827';
-  container.style.fontFamily = 'Inter, Arial, Helvetica, sans-serif';
-  container.style.fontSize = '10pt';
-  container.style.lineHeight = '1.42';
+  container.style.fontFamily = 'Inter, "Segoe UI", Arial, Helvetica, sans-serif';
+  container.style.fontSize = '9.6pt';
+  container.style.lineHeight = '1.55';
+  container.style.boxSizing = 'border-box';
 
-  const allSkillsText = [...sections.matchedSkills, ...sections.addedSkills]
-    .map(escapeHtml)
-    .join(' · ');
-
+  const sectionBlockStyle = 'margin-top:16px;page-break-inside:avoid;break-inside:avoid;';
   const sectionHeaderStyle =
-    'font-size:10pt;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#0c831f;border-bottom:1.5px solid #e5e7eb;padding-bottom:3px;margin:12px 0 6px 0;';
+    'font-size:9.5pt;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:#0c831f;border-bottom:1.5px solid #e5e7eb;padding-bottom:4px;margin:0 0 9px 0;page-break-after:avoid;break-after:avoid;';
+
+  const skillChipsHtml = [...sections.matchedSkills, ...sections.addedSkills]
+    .map(
+      (sk) =>
+        `<span style="display:inline-block;padding:3px 9px;margin:0 5px 5px 0;border-radius:4px;background:#f3f4f6;border:1px solid #e5e7eb;color:#111827;font-size:8.6pt;font-weight:500;">${escapeHtml(sk)}</span>`
+    )
+    .join('');
+
+  const bulletLiStyle = 'margin:0 0 6px 0;padding-left:2px;page-break-inside:avoid;break-inside:avoid;line-height:1.52;';
 
   container.innerHTML = `
-    <div style="border-bottom:2px solid #111827;padding-bottom:8px;margin-bottom:10px;">
-      <div style="font-size:19pt;font-weight:800;color:#111827;letter-spacing:-0.01em;">${escapeHtml(parsedHeader.name)}</div>
-      <div style="font-size:11pt;font-weight:600;color:#0c831f;margin-top:2px;">${escapeHtml(targetRole)}</div>
-      <div style="font-size:8.5pt;color:#4b5563;margin-top:4px;">
-        ${escapeHtml(parsedHeader.email)} &nbsp;|&nbsp; ${escapeHtml(parsedHeader.phone)} &nbsp;|&nbsp; ${escapeHtml(parsedHeader.linkedin)} &nbsp;|&nbsp; ${escapeHtml(parsedHeader.github)}
+    <div style="border-left:4px solid #0c831f;padding-left:14px;padding-bottom:2px;margin-bottom:14px;">
+      <div style="font-size:20pt;font-weight:800;color:#111827;letter-spacing:-0.015em;line-height:1.18;">${escapeHtml(parsedHeader.name)}</div>
+      <div style="font-size:11pt;font-weight:600;color:#0c831f;margin-top:4px;letter-spacing:0.01em;">${escapeHtml(targetRole)}</div>
+      <div style="font-size:8.5pt;color:#4b5563;margin-top:7px;line-height:1.5;">
+        <span>${escapeHtml(parsedHeader.email)}</span>
+        <span style="color:#9ca3af;margin:0 7px;">|</span>
+        <span>${escapeHtml(parsedHeader.phone)}</span>
+        <span style="color:#9ca3af;margin:0 7px;">|</span>
+        <span>${escapeHtml(parsedHeader.linkedin)}</span>
+        <span style="color:#9ca3af;margin:0 7px;">|</span>
+        <span>${escapeHtml(parsedHeader.github)}</span>
+      </div>
+    </div>
+    <div style="height:1px;background:#111827;margin-bottom:4px;"></div>
+
+    <div style="${sectionBlockStyle}">
+      <div style="${sectionHeaderStyle}">Professional Summary</div>
+      <p style="margin:0;color:#1f2937;font-size:9.5pt;line-height:1.58;">${escapeHtml(sections.summary)}</p>
+    </div>
+
+    <div style="${sectionBlockStyle}">
+      <div style="${sectionHeaderStyle}">Technical Skills</div>
+      <div style="margin:0;">${skillChipsHtml}</div>
+      ${
+        sections.addedSkills.length > 0
+          ? `<p style="margin:7px 0 0 0;color:#6b7280;font-size:7.9pt;line-height:1.45;"><em>Review note: Newly added target skills (${escapeHtml(sections.addedSkills.slice(0, 8).join(', '))}${sections.addedSkills.length > 8 ? '…' : ''}) should be retained only if you can confidently discuss them in interviews.</em></p>`
+          : ''
+      }
+    </div>
+
+    <div style="${sectionBlockStyle}">
+      <div style="${sectionHeaderStyle}">Work Experience</div>
+      <ul style="margin:0;padding-left:17px;color:#1f2937;font-size:9.3pt;">
+        ${sections.experienceBullets.map((b) => `<li style="${bulletLiStyle}">${escapeHtml(b)}</li>`).join('')}
+      </ul>
+    </div>
+
+    <div style="${sectionBlockStyle}">
+      <div style="${sectionHeaderStyle}">Projects</div>
+      <ul style="margin:0;padding-left:17px;color:#1f2937;font-size:9.3pt;">
+        ${sections.projectBullets.map((b) => `<li style="${bulletLiStyle}">${escapeHtml(b)}</li>`).join('')}
+      </ul>
+    </div>
+
+    <div style="${sectionBlockStyle}">
+      <div style="${sectionHeaderStyle}">Education</div>
+      <div style="color:#1f2937;font-size:9.4pt;line-height:1.55;">
+        ${sections.educationLines.map((e) => `<div style="margin-bottom:5px;page-break-inside:avoid;break-inside:avoid;">${escapeHtml(e)}</div>`).join('')}
       </div>
     </div>
 
-    <div style="${sectionHeaderStyle}">Professional Summary</div>
-    <p style="margin:0;color:#1f2937;font-size:9.5pt;">${escapeHtml(sections.summary)}</p>
-
-    <div style="${sectionHeaderStyle}">Technical Skills</div>
-    <p style="margin:0;color:#1f2937;font-size:9.2pt;">${allSkillsText}</p>
-    ${
-      sections.addedSkills.length > 0
-        ? `<p style="margin:3px 0 0 0;color:#6b7280;font-size:8pt;"><em>Note: Review newly added target skills (${escapeHtml(sections.addedSkills.slice(0, 8).join(', '))}${sections.addedSkills.length > 8 ? '…' : ''}) and retain only those you can confidently discuss in interviews.</em></p>`
-        : ''
-    }
-
-    <div style="${sectionHeaderStyle}">Work Experience</div>
-    <ul style="margin:0;padding-left:16px;color:#1f2937;font-size:9.3pt;">
-      ${sections.experienceBullets.map((b) => `<li style="margin-bottom:3px;">${escapeHtml(b)}</li>`).join('')}
-    </ul>
-
-    <div style="${sectionHeaderStyle}">Projects</div>
-    <ul style="margin:0;padding-left:16px;color:#1f2937;font-size:9.3pt;">
-      ${sections.projectBullets.map((b) => `<li style="margin-bottom:3px;">${escapeHtml(b)}</li>`).join('')}
-    </ul>
-
-    <div style="${sectionHeaderStyle}">Education</div>
-    <div style="color:#1f2937;font-size:9.3pt;">
-      ${sections.educationLines.map((e) => `<div style="margin-bottom:2px;">${escapeHtml(e)}</div>`).join('')}
+    <div style="${sectionBlockStyle}">
+      <div style="${sectionHeaderStyle}">Certifications &amp; Achievements</div>
+      <ul style="margin:0;padding-left:17px;color:#1f2937;font-size:9.3pt;">
+        ${sections.certificationLines.map((c) => `<li style="${bulletLiStyle}">${escapeHtml(c)}</li>`).join('')}
+      </ul>
     </div>
 
-    <div style="${sectionHeaderStyle}">Certifications &amp; Achievements</div>
-    <ul style="margin:0;padding-left:16px;color:#1f2937;font-size:9.3pt;">
-      ${sections.certificationLines.map((c) => `<li style="margin-bottom:2px;">${escapeHtml(c)}</li>`).join('')}
-    </ul>
+    <div style="margin-top:22px;padding-top:8px;border-top:1px solid #e5e7eb;display:flex;justify-content:space-between;font-size:7.6pt;color:#9ca3af;">
+      <span>${escapeHtml(parsedHeader.name)} · ${escapeHtml(targetRole)}</span>
+      <span>Formatted for ATS · PDD Final App</span>
+    </div>
   `;
 
-  // Mount off-screen momentarily so html2canvas renders accurately
+  // Mount off-screen cleanly so html2canvas captures exact A4 proportions
   const wrapper = document.createElement('div');
   wrapper.style.position = 'fixed';
   wrapper.style.left = '-9999px';
   wrapper.style.top = '0';
+  wrapper.style.background = '#ffffff';
   wrapper.appendChild(container);
   document.body.appendChild(wrapper);
 
   try {
     await html2pdf()
       .set({
-        margin: 8,
+        margin: [13, 14, 14, 14], // top, left, bottom, right in mm — generous print breathing room
         filename: `${safeName}_${safeRole}_Completed_ATS.pdf`,
         image: { type: 'jpeg' as const, quality: 0.98 },
-        html2canvas: { scale: 2, useCORS: true, logging: false, backgroundColor: '#ffffff' },
+        pagebreak: { mode: ['avoid-all', 'css', 'legacy'] },
+        html2canvas: { scale: 2, useCORS: true, logging: false, backgroundColor: '#ffffff', letterRendering: true },
         jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' as const },
-      })
+      } as any)
       .from(container)
       .save();
   } finally {

@@ -3,7 +3,7 @@ import { useWindowManager } from '../context/WindowManagerContext';
 import {
   LayoutDashboard, FileText, Target,
   Map, Building2, HelpCircle, Briefcase, MessageSquare,
-  BarChart3, Trophy, Sparkles,
+  BarChart3, Trophy, Sparkles, Wand2,
   History, ChevronRight
 } from 'lucide-react';
 
@@ -21,7 +21,8 @@ const NAV_SECTIONS = [
     label: 'Resume Intelligence',
     items: [
       { id: 'resume', label: 'Resume Center', icon: FileText },
-      { id: 'resume-maker', label: 'AI Resume Builder', icon: Sparkles, badge: 'NEW' },
+      { id: 'one-click-resume', label: 'One-Click Complete Resume', icon: Wand2, badge: 'NEW' },
+      { id: 'resume-maker', label: 'AI Resume Builder', icon: Sparkles },
       { id: 'skillgap', label: 'Skill Gap Analysis', icon: Target },
     ],
   },
