@@ -368,7 +368,7 @@ export default function OneClickResumePage() {
           <div className="glass-card p-6 space-y-3">
             <div className="flex items-center justify-between">
               <h2 className="text-sm font-bold text-white">A4 Print Preview</h2>
-              <span className="text-[11px] text-slate-400">Single-column ATS layout · Generous spacing</span>
+              <span className="text-[11px] text-slate-400">1-page A4 ATS layout · Clean paragraph skills</span>
             </div>
             <div className="overflow-x-auto pb-2">
               <div
@@ -396,15 +396,10 @@ export default function OneClickResumePage() {
                 </h3>
                 <div style={{ marginBottom: '16px' }}>
                   {result.sections.skillGroups.map((g, idx) => (
-                    <p key={idx} style={{ fontSize: '12px', color: '#1f2937', marginBottom: '5px', lineHeight: 1.55 }}>
+                    <p key={idx} style={{ fontSize: '11px', color: '#1f2937', marginBottom: '3px', lineHeight: 1.4 }}>
                       <strong style={{ color: '#111827' }}>{g.category}:</strong> {g.skills.join(', ')}
                     </p>
                   ))}
-                  {result.sections.addedSkills.length > 0 && (
-                    <p style={{ fontSize: '10.5px', color: '#6b7280', marginTop: '6px' }}>
-                      <em>Newly added target skills: {result.sections.addedSkills.join(', ')}. Keep only skills you can discuss in interviews.</em>
-                    </p>
-                  )}
                 </div>
 
                 {result.sections.experienceLines.length > 0 && (

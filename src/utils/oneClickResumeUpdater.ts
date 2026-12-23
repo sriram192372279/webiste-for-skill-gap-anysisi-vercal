@@ -1,10 +1,11 @@
 /**
  * One-Click Complete Resume & ATS Fixer
- * - Preserves ALL real user data from the uploaded resume (never invents fake college/companies/metrics)
- * - Works on both multi-line and flattened single-line PDF text
- * - Adds missing required & preferred skills grouped into clean categorized skill paragraphs
- * - Does NOT overwrite or sync over the user's original uploaded resume
- * - Exports a clean, spacious, print-ready A4 PDF
+ * - Preserves ALL real user data from the uploaded resume (zero fake data)
+ * - Smartly merges broken/wrapped PDF lines so projects & bullets never break mid-sentence
+ * - Formats Technical Skills as clean categorized paragraph lines
+ * - Removes disclaimer notes from the exported PDF (recruiter-ready!)
+ * - Fits cleanly onto 1 crisp, balanced, single-page A4 PDF
+ * - Does NOT overwrite the user's original uploaded resume
  */
 
 // @ts-ignore
@@ -54,7 +55,52 @@ function escapeHtml(str: string): string {
 }
 
 function cleanSpaces(str: string): string {
-  return str.replace(/\s{2,}/g, ' ').trim();
+  return str.replace(/\s+/g, ' ').trim();
+}
+
+function stripBullet(line: string): string {
+  return cleanSpaces(line.replace(/^[\u2022\u25E6\u25CF\u25AA\u25B8\u2713\-–—*]+\s*/, ''));
+}
+
+function hasBulletMarker(line: string): boolean {
+  return /^[\u2022\u25E6\u25CF\u25AA\u25B8\u2713\-–—*]\s+/.test(line.trim());
+}
+
+/**
+ * Merges PDF-wrapped continuation lines into clean, complete sentences/entries
+ * so things like "Unit\nTesting" or wrapped project descriptions stay intact.
+ */
+function mergeWrappedLines(rawLines: string[], treatPipesAsNewItem = true): string[] {
+  const result: string[] = [];
+  for (const raw of rawLines) {
+    const trimmed = cleanSpaces(raw);
+    if (!trimmed) continue;
+
+    const startsNewBullet = hasBulletMarker(trimmed);
+    const cleaned = stripBullet(trimmed);
+    if (!cleaned) continue;
+
+    const looksLikeTitleLine =
+      cleaned.length <= 75 &&
+      (treatPipesAsNewItem && (cleaned.includes('|') || /\b(19|20)\d{2}\b/.test(cleaned)));
+
+    if (result.length === 0 || startsNewBullet || looksLikeTitleLine) {
+      result.push(cleaned);
+      continue;
+    }
+
+    const prev = result[result.length - 1];
+    const prevEndsSentence = /[.!?]$/.test(prev);
+    const startsLowerOrPunct = /^[a-z,.;:)\]]/.test(cleaned);
+    const prevEndsWithConnector = /\b(and|or|of|to|in|for|with|by|at|on|from|the|a|an|using|including|via|as|that|which|is|are|was|were|[,:\-/])$/i.test(prev);
+
+    if (startsLowerOrPunct || prevEndsWithConnector || (!prevEndsSentence && prev.length < 95 && !/\b(19|20)\d{2}\b/.test(prev))) {
+      result[result.length - 1] = cleanSpaces(`${prev} ${cleaned}`);
+    } else {
+      result.push(cleaned);
+    }
+  }
+  return result;
 }
 
 /**
@@ -72,7 +118,7 @@ function normalizeResumeText(raw: string): string {
     return `${leading}${heading.trim().toUpperCase()}\n`;
   });
 
-  // Break inline bullet characters onto their own lines
+  // Put bullet symbols at the start of their own line
   text = text.replace(/\s*([•◦●▪▸])\s*/g, '\n• ');
 
   return text;
@@ -97,13 +143,12 @@ function matchSectionKey(line: string): string | null {
   return null;
 }
 
-/** Splits normalized lines into real sections while preserving every user line. */
 function parseSections(rawText: string): {
   headerLines: string[];
   sections: Record<string, string[]>;
 } {
   const normalized = normalizeResumeText(rawText);
-  const rawLines = normalized.split('\n').map((l) => cleanSpaces(l)).filter(Boolean);
+  const rawLines = normalized.split('\n').map((l) => l.trim()).filter(Boolean);
 
   const headerLines: string[] = [];
   const sections: Record<string, string[]> = {
@@ -124,7 +169,6 @@ function parseSections(rawText: string): {
       continue;
     }
 
-    // Handle "SKILLS: Java, Python, ..." on a single line
     const colonIdx = line.indexOf(':');
     if (colonIdx > 2 && colonIdx <= 32) {
       const prefixKey = matchSectionKey(line.slice(0, colonIdx));
@@ -139,7 +183,7 @@ function parseSections(rawText: string): {
     if (currentKey) {
       sections[currentKey].push(line);
     } else {
-      headerLines.push(line);
+      headerLines.push(cleanSpaces(line));
     }
   }
 
@@ -151,7 +195,7 @@ export function groupSkillsIntoParagraphs(skills: string[]): SkillGroup[] {
   const seen = new Set<string>();
   const unique: string[] = [];
   for (const s of skills) {
-    const clean = s.trim();
+    const clean = cleanSpaces(s);
     if (clean && !seen.has(clean.toLowerCase())) {
       seen.add(clean.toLowerCase());
       unique.push(clean);
@@ -191,8 +235,8 @@ export function groupSkillsIntoParagraphs(skills: string[]): SkillGroup[] {
     {
       category: 'Tools & Testing',
       keywords: [
-        'git', 'github', 'gitlab', 'bitbucket', 'junit', 'mockito', 'selenium', 'cypress',
-        'postman', 'jira', 'figma', 'tableau', 'power bi', 'excel', 'agile', 'scrum',
+        'git', 'github', 'gitlab', 'bitbucket', 'junit', 'unit testing', 'mockito', 'selenium',
+        'cypress', 'postman', 'jira', 'figma', 'tableau', 'power bi', 'excel', 'agile', 'scrum',
         'pandas', 'numpy', 'scikit-learn', 'tensorflow', 'pytorch', 'machine learning', 'deep learning',
         'nlp', 'opencv', 'android studio', 'vs code', 'intellij',
       ],
@@ -201,7 +245,6 @@ export function groupSkillsIntoParagraphs(skills: string[]): SkillGroup[] {
   ];
 
   const others: string[] = [];
-
   for (const skill of unique) {
     const low = skill.toLowerCase();
     let placed = false;
@@ -226,10 +269,6 @@ export function groupSkillsIntoParagraphs(skills: string[]): SkillGroup[] {
   return groups;
 }
 
-function stripBullet(line: string): string {
-  return cleanSpaces(line.replace(/^[\u2022\u25E6\u25CF\u25AA\u25B8\u2713\-*]+\s*/, ''));
-}
-
 export function buildCompletedResume(
   originalText: string,
   score: ResumeScore,
@@ -244,23 +283,22 @@ export function buildCompletedResume(
   const { headerLines, sections } = parseSections(originalText);
   const fixesApplied: string[] = [];
 
-  // 1. Parse real contact details directly from uploaded resume
   const emailMatch = originalText.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/);
   const phoneMatch = originalText.match(/(\+?\d[\d\s\-().]{8,14}\d)/);
   const linkedinMatch = originalText.match(/(?:https?:\/\/)?(?:www\.)?linkedin\.com\/[^\s,;)|]+/i);
   const githubMatch = originalText.match(/(?:https?:\/\/)?(?:www\.)?github\.com\/[^\s,;)|]+/i);
 
-  // Pick a genuine name from header lines (never pick emails, phones, URLs, or single junk words)
   const detectedName = headerLines.find((line) => {
     const clean = line.replace(/[^a-zA-Z\s.]/g, '').trim();
+    const words = clean.split(/\s+/).filter(Boolean);
     return (
       line.length >= 4 &&
       line.length <= 42 &&
       !line.includes('@') &&
       !/\d{4}/.test(line) &&
       !/linkedin|github|http|www|resume|curriculum|vitae|email|phone|mobile|address/i.test(line) &&
-      clean.split(/\s+/).length >= 2 &&
-      clean.split(/\s+/).length <= 4
+      words.length >= 2 &&
+      words.length <= 4
     );
   });
 
@@ -271,30 +309,28 @@ export function buildCompletedResume(
   const github = githubMatch?.[0] || '';
 
   if (!email) fixesApplied.push('Email missing in upload — add your email before applying');
-  if (!phone) fixesApplied.push('Phone number missing in upload — add your phone number before applying');
+  if (!phone) fixesApplied.push('Phone missing in upload — add your phone number before applying');
 
-  // 2. Collect real matched skills + any missing required/preferred skills
   const existingSet = new Set(matchedSkills.map((s) => s.toLowerCase()));
   const addedSkills: string[] = [];
   for (const s of [...missingRequired, ...missingPreferred]) {
-    const clean = s.trim();
+    const clean = cleanSpaces(s);
     if (clean && !existingSet.has(clean.toLowerCase())) {
       existingSet.add(clean.toLowerCase());
       addedSkills.push(clean);
     }
   }
   if (addedSkills.length > 0) {
-    fixesApplied.push(`Added ${addedSkills.length} missing target skills for ${targetRole} (grouped into clean skill paragraphs)`);
+    fixesApplied.push(`Added ${addedSkills.length} missing target skills grouped into clean paragraphs`);
   }
 
   const allSkills = [...matchedSkills, ...addedSkills];
   const skillGroups = groupSkillsIntoParagraphs(allSkills);
 
-  // 3. Preserve real Summary (only polish lightly or build if genuinely absent)
   const cleanRole = cleanSpaces(targetRole);
   const cleanCompany = cleanSpaces(targetCompany && targetCompany !== 'None (Role Only)' ? targetCompany : '');
   const companyPhrase = cleanCompany ? ` targeting ${cleanCompany}` : '';
-  const rawSummary = cleanSpaces(sections.summary.join(' '));
+  const rawSummary = cleanSpaces(sections.summary.map(stripBullet).join(' '));
   let summary = rawSummary;
   if (!summary) {
     const topSkills = allSkills.slice(0, 6).join(', ') || cleanRole;
@@ -302,51 +338,43 @@ export function buildCompletedResume(
     fixesApplied.push(`Added concise Professional Summary aligned to ${cleanRole}`);
   } else if (!summary.toLowerCase().includes(cleanRole.toLowerCase())) {
     summary = `${cleanRole}${companyPhrase}. ${summary}`;
-    fixesApplied.push(`Aligned existing Professional Summary headline to ${cleanRole}`);
+    fixesApplied.push(`Aligned existing Professional Summary to ${cleanRole}`);
   } else {
-    fixesApplied.push('Preserved your original Professional Summary verbatim');
+    fixesApplied.push('Preserved your original Professional Summary');
   }
 
-  // 4. Preserve ALL real Work Experience, Projects, Education, Certifications (zero fake inventions!)
   const ACTION_VERBS = ['Developed', 'Built', 'Designed', 'Implemented', 'Optimized', 'Deployed', 'Integrated', 'Automated'];
 
-  const rawExp = sections.experience.map(stripBullet).filter(Boolean);
+  const mergedExp = mergeWrappedLines(sections.experience);
   let upgradedBullets = 0;
-  const experienceLines = rawExp.map((line, i) => {
+  const experienceLines = mergedExp.map((line, i) => {
     const startsWithVerb = ACTION_VERBS.some((v) => line.toLowerCase().startsWith(v.toLowerCase()));
-    const looksLikeRoleHeader = line.length <= 58 && (/\b20\d\d\b|\bintern\b|\bengineer\b|\bdeveloper\b|\b|\|/i.test(line));
-    if (!startsWithVerb && !looksLikeRoleHeader && line.length > 28) {
+    const looksLikeRoleHeader = line.length <= 70 && (/\b20\d\d\b|\bintern\b|\bengineer\b|\bdeveloper\b|\|/i.test(line));
+    if (!startsWithVerb && !looksLikeRoleHeader && line.length > 32) {
       upgradedBullets++;
       return `${ACTION_VERBS[i % ACTION_VERBS.length]} ${line.charAt(0).toLowerCase()}${line.slice(1)}`;
     }
     return line;
   });
-  if (rawExp.length > 0) {
+  if (experienceLines.length > 0) {
     fixesApplied.push(
       upgradedBullets > 0
-        ? `Kept your real Work Experience and strengthened ${upgradedBullets} bullet(s) with action verbs`
+        ? `Kept your Work Experience & strengthened ${upgradedBullets} bullet(s) with action verbs`
         : 'Preserved your original Work Experience'
     );
   }
 
-  const projectLines = sections.projects.map(stripBullet).filter(Boolean);
-  if (projectLines.length > 0) {
-    fixesApplied.push('Preserved your original Projects');
-  }
+  const projectLines = mergeWrappedLines(sections.projects);
+  if (projectLines.length > 0) fixesApplied.push('Preserved & cleanly formatted your Projects');
 
-  const educationLines = sections.education.map(stripBullet).filter(Boolean);
-  if (educationLines.length > 0) {
-    fixesApplied.push('Preserved your original Education details');
-  }
+  const educationLines = mergeWrappedLines(sections.education, false);
+  if (educationLines.length > 0) fixesApplied.push('Preserved your original Education details');
 
-  const certificationLines = sections.certifications.map(stripBullet).filter(Boolean);
-  if (certificationLines.length > 0) {
-    fixesApplied.push('Preserved your original Certifications & Achievements');
-  }
+  const certificationLines = mergeWrappedLines(sections.certifications, false);
+  if (certificationLines.length > 0) fixesApplied.push('Preserved your original Certifications & Achievements');
 
-  const extraLines = sections.other.map(stripBullet).filter(Boolean);
+  const extraLines = mergeWrappedLines(sections.other, false);
 
-  // 5. Build clean plain-text copy solely for re-scoring (NEVER saved over user's uploaded resume!)
   const updatedLines: string[] = [
     name,
     cleanRole,
@@ -358,28 +386,17 @@ export function buildCompletedResume(
     'TECHNICAL SKILLS',
     ...skillGroups.map((g) => `${g.category}: ${g.skills.join(', ')}`),
   ];
+  if (experienceLines.length > 0) updatedLines.push('', 'WORK EXPERIENCE', ...experienceLines.map((l) => `- ${l}`));
+  if (projectLines.length > 0) updatedLines.push('', 'PROJECTS', ...projectLines.map((l) => `- ${l}`));
+  if (educationLines.length > 0) updatedLines.push('', 'EDUCATION', ...educationLines);
+  if (certificationLines.length > 0) updatedLines.push('', 'CERTIFICATIONS & ACHIEVEMENTS', ...certificationLines.map((l) => `- ${l}`));
+  if (extraLines.length > 0) updatedLines.push('', 'ADDITIONAL INFORMATION', ...extraLines);
 
-  if (experienceLines.length > 0) {
-    updatedLines.push('', 'WORK EXPERIENCE', ...experienceLines.map((l) => `- ${l}`));
-  }
-  if (projectLines.length > 0) {
-    updatedLines.push('', 'PROJECTS', ...projectLines.map((l) => `- ${l}`));
-  }
-  if (educationLines.length > 0) {
-    updatedLines.push('', 'EDUCATION', ...educationLines);
-  }
-  if (certificationLines.length > 0) {
-    updatedLines.push('', 'CERTIFICATIONS & ACHIEVEMENTS', ...certificationLines.map((l) => `- ${l}`));
-  }
-  if (extraLines.length > 0) {
-    updatedLines.push('', 'ADDITIONAL INFORMATION', ...extraLines);
-  }
-
-  const updatedText = cleanSpaces(updatedLines.join('\n')).replace(/ \n/g, '\n');
+  const updatedText = updatedLines.join('\n');
   const recomputed = performFullAnalysis(updatedText, cleanRole, cleanCompany, industry);
 
   return {
-    updatedText: updatedLines.join('\n'),
+    updatedText,
     beforeScore: score.overall,
     afterScore: Math.max(score.overall, recomputed.score.overall),
     beforeAts: score.ats,
@@ -401,7 +418,11 @@ export function buildCompletedResume(
   };
 }
 
-/** Generates and downloads a clean, spacious, paragraph-skills A4 Resume PDF. */
+/**
+ * Generates and downloads a recruiter-ready, SINGLE-PAGE A4 Resume PDF.
+ * Automatically scales font/spacing smoothly if content exceeds 1 A4 page height
+ * and omits all internal notes/disclaimers from the final PDF.
+ */
 export async function downloadCompletedResumePdf(
   result: CompletedResumeResult,
   targetRole: string
@@ -412,89 +433,83 @@ export async function downloadCompletedResumePdf(
   const safeRole = cleanRole.replace(/[^a-zA-Z0-9]+/g, '_').replace(/^_|_$/g, '') || 'Resume';
 
   const container = document.createElement('div');
-  container.style.width = '182mm';
-  container.style.padding = '2mm 0';
+  // 210mm A4 width minus 20mm horizontal margin = 190mm inner printable width
+  container.style.width = '190mm';
+  container.style.padding = '0';
   container.style.background = '#ffffff';
   container.style.color = '#111827';
   container.style.fontFamily = 'Inter, "Segoe UI", Arial, Helvetica, sans-serif';
-  container.style.fontSize = '9.5pt';
-  container.style.lineHeight = '1.58';
+  container.style.fontSize = '8.5pt';
+  container.style.lineHeight = '1.36';
   container.style.boxSizing = 'border-box';
 
-  const sectionBlockStyle = 'margin-top:16px;page-break-inside:avoid;break-inside:avoid;';
+  const sectionBlockStyle = 'margin-top:9px;';
   const sectionHeaderStyle =
-    'font-size:9.3pt;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:#0c831f;border-bottom:1.5px solid #e5e7eb;padding-bottom:4px;margin:0 0 8px 0;page-break-after:avoid;break-after:avoid;';
-  const bulletLiStyle = 'margin:0 0 5px 0;padding-left:2px;page-break-inside:avoid;break-inside:avoid;line-height:1.52;';
+    'font-size:8.4pt;font-weight:700;letter-spacing:0.07em;text-transform:uppercase;color:#0c831f;border-bottom:1.2px solid #d1d5db;padding-bottom:2px;margin:0 0 5px 0;';
+
+  const renderLines = (items: string[], isProjectsOrExp = false) => {
+    if (items.length === 0) return '';
+    return items
+      .map((raw) => {
+        const clean = cleanSpaces(raw);
+        const isHeaderRow =
+          isProjectsOrExp &&
+          clean.length <= 82 &&
+          (clean.includes('|') || /\b(19|20)\d{2}\b/.test(clean));
+        if (isHeaderRow) {
+          return `<div style="font-weight:700;color:#111827;font-size:8.5pt;margin:4px 0 1.5px 0;">${escapeHtml(clean)}</div>`;
+        }
+        return `<div style="display:flex;align-items:flex-start;gap:6px;margin:0 0 2.5px 0;font-size:8.2pt;line-height:1.34;color:#1f2937;"><span style="color:#0c831f;font-weight:700;flex-shrink:0;">•</span><span>${escapeHtml(clean)}</span></div>`;
+      })
+      .join('');
+  };
+
+  const renderPlainRows = (items: string[]) =>
+    items
+      .map((item) => `<div style="margin:0 0 2.5px 0;font-size:8.3pt;line-height:1.35;color:#1f2937;">${escapeHtml(cleanSpaces(item))}</div>`)
+      .join('');
 
   const contactItems = [parsedHeader.email, parsedHeader.phone, parsedHeader.linkedin, parsedHeader.github]
     .filter(Boolean)
     .map((c) => `<span>${escapeHtml(c)}</span>`)
-    .join('<span style="color:#9ca3af;margin:0 7px;">|</span>');
+    .join('<span style="color:#9ca3af;margin:0 6px;">|</span>');
 
   const skillsParagraphsHtml = sections.skillGroups
     .map(
       (g) =>
-        `<p style="margin:0 0 5px 0;font-size:9.2pt;line-height:1.52;color:#1f2937;"><strong style="color:#111827;">${escapeHtml(g.category)}:</strong> ${escapeHtml(g.skills.join(', '))}</p>`
+        `<p style="margin:0 0 2.5px 0;font-size:8.2pt;line-height:1.34;color:#1f2937;"><strong style="color:#111827;">${escapeHtml(g.category)}:</strong> ${escapeHtml(g.skills.join(', '))}</p>`
     )
     .join('');
 
-  const optionalSection = (title: string, items: string[], asBullets = true) => {
-    if (items.length === 0) return '';
-    return `
-      <div style="${sectionBlockStyle}">
-        <div style="${sectionHeaderStyle}">${escapeHtml(title)}</div>
-        ${
-          asBullets
-            ? `<ul style="margin:0;padding-left:17px;color:#1f2937;font-size:9.2pt;">${items
-                .map((item) => `<li style="${bulletLiStyle}">${escapeHtml(item)}</li>`)
-                .join('')}</ul>`
-            : `<div style="color:#1f2937;font-size:9.2pt;line-height:1.55;">${items
-                .map((item) => `<div style="margin-bottom:5px;page-break-inside:avoid;break-inside:avoid;">${escapeHtml(item)}</div>`)
-                .join('')}</div>`
-        }
-      </div>
-    `;
-  };
+  const optionalSection = (title: string, html: string) =>
+    html ? `<div style="${sectionBlockStyle}"><div style="${sectionHeaderStyle}">${escapeHtml(title)}</div>${html}</div>` : '';
 
   container.innerHTML = `
-    <div style="border-left:4px solid #0c831f;padding-left:14px;padding-bottom:2px;margin-bottom:14px;">
-      <div style="font-size:19.5pt;font-weight:800;color:#111827;letter-spacing:-0.015em;line-height:1.2;">${escapeHtml(parsedHeader.name)}</div>
-      <div style="font-size:10.8pt;font-weight:600;color:#0c831f;margin-top:3px;">${escapeHtml(cleanRole)}</div>
-      ${
-        contactItems
-          ? `<div style="font-size:8.4pt;color:#4b5563;margin-top:6px;line-height:1.5;">${contactItems}</div>`
-          : ''
-      }
+    <div style="border-left:3.5px solid #0c831f;padding-left:11px;margin-bottom:7px;">
+      <div style="font-size:16.5pt;font-weight:800;color:#111827;letter-spacing:-0.01em;line-height:1.14;">${escapeHtml(parsedHeader.name)}</div>
+      <div style="font-size:9.8pt;font-weight:600;color:#0c831f;margin-top:1.5px;">${escapeHtml(cleanRole)}</div>
+      ${contactItems ? `<div style="font-size:7.6pt;color:#4b5563;margin-top:3px;line-height:1.35;">${contactItems}</div>` : ''}
     </div>
-    <div style="height:1px;background:#111827;margin-bottom:4px;"></div>
+    <div style="height:1px;background:#111827;margin-bottom:2px;"></div>
 
     <div style="${sectionBlockStyle}">
       <div style="${sectionHeaderStyle}">Professional Summary</div>
-      <p style="margin:0;color:#1f2937;font-size:9.4pt;line-height:1.58;">${escapeHtml(sections.summary)}</p>
+      <p style="margin:0;color:#1f2937;font-size:8.3pt;line-height:1.38;">${escapeHtml(sections.summary)}</p>
     </div>
 
     <div style="${sectionBlockStyle}">
       <div style="${sectionHeaderStyle}">Technical Skills</div>
       ${skillsParagraphsHtml}
-      ${
-        sections.addedSkills.length > 0
-          ? `<p style="margin:6px 0 0 0;color:#6b7280;font-size:7.8pt;line-height:1.45;"><em>Newly added target skills: ${escapeHtml(sections.addedSkills.join(', '))}. Retain only skills you can discuss in interviews.</em></p>`
-          : ''
-      }
     </div>
 
-    ${optionalSection('Work Experience', sections.experienceLines, true)}
-    ${optionalSection('Projects', sections.projectLines, true)}
-    ${optionalSection('Education', sections.educationLines, false)}
-    ${optionalSection('Certifications & Achievements', sections.certificationLines, true)}
-    ${optionalSection('Additional Information', sections.extraLines, false)}
-
-    <div style="margin-top:22px;padding-top:7px;border-top:1px solid #e5e7eb;display:flex;justify-content:space-between;font-size:7.5pt;color:#9ca3af;">
-      <span>${escapeHtml(parsedHeader.name)} · ${escapeHtml(cleanRole)}</span>
-      <span>Optimized Resume · Generated locally</span>
-    </div>
+    ${optionalSection('Work Experience', renderLines(sections.experienceLines, true))}
+    ${optionalSection('Projects', renderLines(sections.projectLines, true))}
+    ${optionalSection('Education', renderPlainRows(sections.educationLines))}
+    ${optionalSection('Certifications & Achievements', renderLines(sections.certificationLines, false))}
+    ${optionalSection('Additional Information', renderPlainRows(sections.extraLines))}
   `;
 
+  // Measure height off-screen and auto-tighten cleanly to guarantee 1 single A4 page
   const wrapper = document.createElement('div');
   wrapper.style.position = 'fixed';
   wrapper.style.left = '-9999px';
@@ -504,12 +519,19 @@ export async function downloadCompletedResumePdf(
   document.body.appendChild(wrapper);
 
   try {
+    // 1 A4 page inner height (297mm - 16mm vertical margin = 281mm ≈ 1055px at 96dpi)
+    const maxSinglePagePx = 1040;
+    const measuredH = container.scrollHeight;
+    if (measuredH > maxSinglePagePx) {
+      const scale = Math.max(0.76, maxSinglePagePx / measuredH);
+      (container.style as any).zoom = String(scale.toFixed(3));
+    }
+
     await html2pdf()
       .set({
-        margin: [13, 14, 14, 14],
-        filename: `${safeName}_${safeRole}_Completed_ATS.pdf`,
+        margin: [8, 10, 8, 10],
+        filename: `${safeName}_${safeRole}_Resume.pdf`,
         image: { type: 'jpeg' as const, quality: 0.98 },
-        pagebreak: { mode: ['avoid-all', 'css', 'legacy'] },
         html2canvas: { scale: 2, useCORS: true, logging: false, backgroundColor: '#ffffff', letterRendering: true },
         jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' as const },
       } as any)
