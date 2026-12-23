@@ -4,8 +4,9 @@ import {
   Upload, FileText, CheckCircle, Loader, X, Zap, Target, Eye, Star,
   Briefcase, ChevronRight, Lock, Map, Brain, Building2, TrendingUp, AlertTriangle, Sparkles,
   ShieldAlert, CheckCircle2, AlertCircle, Layers, ListChecks, ArrowRight,
-  Check, ThumbsUp, ThumbsDown
+  Check, ThumbsUp, ThumbsDown, Download, Wand2
 } from 'lucide-react';
+import { buildCompletedResume, downloadCompletedResumePdf, type CompletedResumeResult } from '../utils/oneClickResumeUpdater';
 import * as pdfjsLib from 'pdfjs-dist';
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 
@@ -215,7 +216,7 @@ function AnalyzingProcess({ role }: { role: string }) {
 
 export default function ResumePage() {
   const {
-    resumeText, resumeScore, isAnalyzing, analyzeResume, setActiveModule,
+    user, skillGap, resumeText, resumeScore, isAnalyzing, analyzeResume, setActiveModule,
     setSelectedRole, selectedRole, setSelectedCompany, selectedCompany,
     setSelectedIndustry, selectedIndustry, jobDescription, setJobDescription
   } = useApp();
@@ -233,6 +234,48 @@ export default function ResumePage() {
   const [chosenCompany, setChosenCompany] = useState(selectedCompany || 'Google');
   const [localJd, setLocalJd] = useState(jobDescription || '');
   const [fileError, setFileError] = useState<string | null>(null);
+  const [isCompleting, setIsCompleting] = useState(false);
+  const [completedResult, setCompletedResult] = useState<CompletedResumeResult | null>(null);
+
+  const handleOneClickCompleteResume = async () => {
+    if (!resumeScore || !(localText || resumeText).trim()) return;
+    setIsCompleting(true);
+    try {
+      const sourceText = (localText || resumeText).trim();
+      const matched = skillGap?.matchingSkills || [];
+      const missingReq = resumeScore.missingRequiredSkills || skillGap?.missingSkills || [];
+      const missingPref = resumeScore.missingPreferredSkills || [];
+      const role = chosenRole || selectedRole || 'Software Developer';
+      const company = chosenCompany || selectedCompany || '';
+      const industry = chosenIndustry || selectedIndustry || 'Technology & Software';
+
+      const result = buildCompletedResume(
+        sourceText,
+        resumeScore,
+        matched,
+        missingReq,
+        missingPref,
+        role,
+        company,
+        industry,
+        user
+      );
+
+      setCompletedResult(result);
+      setLocalText(result.updatedText);
+
+      // Download clean ATS-ready A4 PDF immediately
+      await downloadCompletedResumePdf(result, role);
+
+      // Re-run real ATS analysis & sync completed resume live to Firestore / Android
+      analyzeResume(result.updatedText, role, company, industry, localJd, `${result.parsedHeader.name.replace(/\s+/g, '_')}_Completed_ATS.pdf`);
+    } catch (err) {
+      console.error('One-Click Complete Resume error:', err);
+      setFileError('Could not generate the corrected PDF. Please try again.');
+    } finally {
+      setIsCompleting(false);
+    }
+  };
 
   const MAX_FILE_SIZE_MB = 10;
   const processFile = useCallback((file: File) => {
@@ -769,6 +812,85 @@ export default function ResumePage() {
                     <p className="text-xs text-blue-400 font-semibold">You have covered all preferred keywords!</p>
                   )}
                 </div>
+              </div>
+
+              {/* One-Click Complete Resume & Download PDF */}
+              <div className="glass-card p-6 border border-emerald-500/30 space-y-4">
+                <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                  <div className="space-y-1">
+                    <h3 className="text-base font-bold text-white flex items-center gap-2">
+                      <Wand2 size={18} className="text-emerald-400" /> One-Click Complete Resume
+                    </h3>
+                    <p className="text-xs text-slate-400 max-w-xl">
+                      Automatically adds all missing required &amp; preferred skills, fixes detected ATS section/title/action-verb issues, updates your live score, and downloads a clean A4 PDF.
+                    </p>
+                  </div>
+                  <button
+                    onClick={handleOneClickCompleteResume}
+                    disabled={isCompleting}
+                    className="btn-primary px-5 py-3 text-sm font-bold flex items-center justify-center gap-2 whitespace-nowrap flex-shrink-0"
+                  >
+                    {isCompleting ? (
+                      <>
+                        <Loader size={16} className="animate-spin" /> Building Corrected PDF...
+                      </>
+                    ) : (
+                      <>
+                        <Download size={16} /> Complete &amp; Download PDF
+                      </>
+                    )}
+                  </button>
+                </div>
+
+                {completedResult && (
+                  <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/10 p-4 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div className="flex items-center gap-2 text-emerald-400 text-sm font-bold">
+                        <CheckCircle2 size={16} /> Corrected Resume PDF Downloaded!
+                      </div>
+                      <div className="flex items-center gap-3 text-xs font-bold">
+                        <span className="px-2.5 py-1 rounded-lg bg-white/10 text-slate-300">
+                          Overall: {completedResult.beforeScore} → <span className="text-emerald-400">{completedResult.afterScore}</span>
+                        </span>
+                        <span className="px-2.5 py-1 rounded-lg bg-white/10 text-slate-300">
+                          ATS Format: {completedResult.beforeAts} → <span className="text-emerald-400">{completedResult.afterAts}</span>
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                      <div className="space-y-1">
+                        <p className="font-semibold text-white">Fixes Applied ({completedResult.fixesApplied.length})</p>
+                        <ul className="space-y-1 text-slate-300">
+                          {completedResult.fixesApplied.map((fix, i) => (
+                            <li key={i} className="flex items-start gap-1.5">
+                              <Check size={12} className="text-emerald-400 mt-0.5 flex-shrink-0" />
+                              <span>{fix}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                      <div className="space-y-1">
+                        <p className="font-semibold text-white">Missing Skills Added ({completedResult.addedSkills.length})</p>
+                        {completedResult.addedSkills.length > 0 ? (
+                          <div className="flex flex-wrap gap-1.5">
+                            {completedResult.addedSkills.map((sk, i) => (
+                              <span key={i} className="px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300 border border-emerald-500/25">
+                                + {sk}
+                              </span>
+                            ))}
+                          </div>
+                        ) : (
+                          <p className="text-slate-400">No missing skills needed — formatting &amp; summary optimized.</p>
+                        )}
+                      </div>
+                    </div>
+
+                    <p className="text-[11px] text-slate-400">
+                      Tip: Review the downloaded PDF and keep only skills/projects you can confidently explain in interviews.
+                    </p>
+                  </div>
+                )}
               </div>
 
               {/* Prioritized Recommendations */}
