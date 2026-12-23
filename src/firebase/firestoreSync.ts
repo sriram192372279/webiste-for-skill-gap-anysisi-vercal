@@ -43,6 +43,7 @@ export interface FirestoreSyncState {
   selectedCompany?: string;
   selectedIndustry?: string;
   activeModule?: string;
+  activeTheme?: string;
   lastDevice?: 'web' | 'android';
   updatedAt?: string;
   updatedAtMs?: number;
@@ -59,6 +60,7 @@ export interface FirestoreSyncState {
   completedTaskIds?: string[];
   placementReadiness?: PlacementReadiness | null;
   builderDraft?: FirestoreBuilderDraft | null;
+  completedResume?: Record<string, unknown> | null;
 }
 
 export interface FirestoreBuilderDraft {

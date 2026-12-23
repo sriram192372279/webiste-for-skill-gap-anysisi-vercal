@@ -282,6 +282,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               roadmap: nextRoadmap,
               placementReadiness: remote.placementReadiness || computed?.placementReadiness || s.placementReadiness,
               activeModule: shouldAutoResumeModule ? remote.activeModule! : s.activeModule,
+              activeTheme:
+                fromRemote && remote.activeTheme
+                  ? (remote.activeTheme === 'plain' ? 'plain' : remote.activeTheme)
+                  : s.activeTheme,
               windowNotice: notice,
               user: s.user
                 ? {
@@ -368,7 +372,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
-  const setActiveTheme = useCallback((theme: string) => setState(s => ({ ...s, activeTheme: theme })), []);
+  const setActiveTheme = useCallback((theme: string) => {
+    setState(s => {
+      if (s.user?.id) {
+        saveUserSyncState(s.user.id, { activeTheme: theme }).catch(() => {});
+      }
+      return { ...s, activeTheme: theme };
+    });
+  }, []);
   const setBackgroundStyle = useCallback((style: BackgroundStyle) => setState(s => ({ ...s, backgroundStyle: style })), []);
   
   const setSelectedRole = useCallback((role: string) => {

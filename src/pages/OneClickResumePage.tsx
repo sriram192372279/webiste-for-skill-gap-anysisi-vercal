@@ -11,6 +11,7 @@ import {
   downloadCompletedResumePdf,
   type CompletedResumeResult,
 } from '../utils/oneClickResumeUpdater';
+import { saveUserSyncState } from '../firebase/firestoreSync';
 import { performFullAnalysis } from '../engine/analyzer';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
@@ -150,7 +151,34 @@ export default function OneClickResumePage() {
 
       setResult(completed);
 
-      // Keep the user's original uploaded resume untouched (do NOT overwrite or sync generated output over it!)
+      // Sync the generated completed resume as a SEPARATE field (keeps original uploaded resume untouched!)
+      if (user?.id) {
+        saveUserSyncState(user.id, {
+          completedResume: {
+            candidateName: completed.parsedHeader.name,
+            email: completed.parsedHeader.email,
+            phone: completed.parsedHeader.phone,
+            linkedin: completed.parsedHeader.linkedin,
+            github: completed.parsedHeader.github,
+            targetRole: role,
+            summary: completed.sections.summary,
+            skillGroups: completed.sections.skillGroups,
+            addedSkills: completed.addedSkills,
+            experienceLines: completed.sections.experienceLines,
+            projectLines: completed.sections.projectLines,
+            educationLines: completed.sections.educationLines,
+            certificationLines: completed.sections.certificationLines,
+            extraLines: completed.sections.extraLines,
+            fixesApplied: completed.fixesApplied,
+            beforeScore: completed.beforeScore,
+            afterScore: completed.afterScore,
+            beforeAts: completed.beforeAts,
+            afterAts: completed.afterAts,
+            updatedAtMs: Date.now(),
+          },
+        }).catch(() => {});
+      }
+
       if (autoDownload) {
         await downloadCompletedResumePdf(completed, role);
       }

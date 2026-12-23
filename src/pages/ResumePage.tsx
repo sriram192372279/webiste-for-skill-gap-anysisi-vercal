@@ -7,6 +7,7 @@ import {
   Check, ThumbsUp, ThumbsDown, Download, Wand2
 } from 'lucide-react';
 import { buildCompletedResume, downloadCompletedResumePdf, type CompletedResumeResult } from '../utils/oneClickResumeUpdater';
+import { saveUserSyncState } from '../firebase/firestoreSync';
 import * as pdfjsLib from 'pdfjs-dist';
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 
@@ -284,6 +285,34 @@ export default function ResumePage() {
       );
 
       setCompletedResult(result);
+
+      // Sync the generated completed resume as a SEPARATE field (keeps original uploaded resume untouched!)
+      if (user?.id) {
+        saveUserSyncState(user.id, {
+          completedResume: {
+            candidateName: result.parsedHeader.name,
+            email: result.parsedHeader.email,
+            phone: result.parsedHeader.phone,
+            linkedin: result.parsedHeader.linkedin,
+            github: result.parsedHeader.github,
+            targetRole: role,
+            summary: result.sections.summary,
+            skillGroups: result.sections.skillGroups,
+            addedSkills: result.addedSkills,
+            experienceLines: result.sections.experienceLines,
+            projectLines: result.sections.projectLines,
+            educationLines: result.sections.educationLines,
+            certificationLines: result.sections.certificationLines,
+            extraLines: result.sections.extraLines,
+            fixesApplied: result.fixesApplied,
+            beforeScore: result.beforeScore,
+            afterScore: result.afterScore,
+            beforeAts: result.beforeAts,
+            afterAts: result.afterAts,
+            updatedAtMs: Date.now(),
+          },
+        }).catch(() => {});
+      }
 
       // Download clean ATS-ready A4 PDF WITHOUT overwriting or syncing over the user's original uploaded resume!
       await downloadCompletedResumePdf(result, role);
