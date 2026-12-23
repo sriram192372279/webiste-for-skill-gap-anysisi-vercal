@@ -3,9 +3,115 @@ export interface User {
   role: 'user' | 'admin'; createdAt: string; targetRole?: string; targetCompany?: string;
   level?: number; expPoints?: number; learningStreak?: number; lastActiveDate?: number; targetIndustry?: string;
 }
+export interface SectionDetail {
+  name: string;
+  found: boolean;
+  status: 'present' | 'missing' | 'weak';
+  detail: string;
+}
+
+export interface RecommendationDetail {
+  priority: 'High' | 'Medium' | 'Low';
+  category: string;
+  text: string;
+  action: string;
+}
+
+export interface AtsPipelineStep {
+  step: string;
+  status: 'pass' | 'warning' | 'fail';
+  description: string;
+}
+
+export interface SkillCoverageInfo {
+  requiredTotal: number;
+  requiredMatched: number;
+  preferredTotal: number;
+  preferredMatched: number;
+  coveragePct: number;
+  score?: number;
+}
+
+export interface JobTitleAlignmentInfo {
+  matched: boolean;
+  detectedTitles: string[];
+  score: number;
+  suggestion: string;
+}
+
+export interface ExperienceImpactInfo {
+  actionVerbsCount: number;
+  metricsCount: number;
+  quantifiableMetricsCount?: number;
+  experienceYearsDetected: number;
+  score: number;
+}
+
+export interface PartialSkillMatch {
+  skill: string;
+  relatedSkills: string[];
+  reason: string;
+}
+export interface MissingSkillDetail {
+  skill: string;
+  required: boolean;
+  reason: string;
+}
+export interface JdAnalysisResult {
+  technicalSkills: string[];
+  nonTechnicalSkills: string[];
+  requiredSkills: string[];
+  preferredSkills: string[];
+  matchedSkills: string[];
+  partialMatches: PartialSkillMatch[];
+  missingSkills: MissingSkillDetail[];
+  coveragePct: number;
+}
+export interface RoleRecommendationItem {
+  role: string;
+  overallScore: number;
+  matchPercentage: number;
+  matchedCount: number;
+  requiredTotal: number;
+  matchingSkills: string[];
+  missingSkills: string[];
+  isCoreRole: boolean;
+}
+export interface SavedAnalysisSnapshot {
+  id: string;
+  createdAt: string;
+  fileName: string;
+  role: string;
+  company: string;
+  industry: string;
+  resumeText: string;
+  jobDescription?: string;
+  score: ResumeScore;
+  skillGap: SkillGapResult;
+  careerRisk: CareerRisk;
+  roadmap: RoadmapPlan;
+  placementReadiness: PlacementReadiness;
+  jdAnalysis?: JdAnalysisResult | null;
+}
 export interface ResumeScore {
   ats: number; technical: number; readability: number;
   projectStrength: number; keywordDensity: number; employability: number; overall: number;
+  sectionAnalysis?: SectionDetail[];
+  skillCoverage?: SkillCoverageInfo;
+  jobTitleAlignment?: JobTitleAlignmentInfo;
+  experienceImpact?: ExperienceImpactInfo;
+  educationScore?: number;
+  projectsScore?: number;
+  certificationsScore?: number;
+  formattingAtsScore?: number;
+  positiveFactors?: string[];
+  negativeFactors?: string[];
+  missingKeywords?: string[];
+  missingRequiredSkills?: string[];
+  missingPreferredSkills?: string[];
+  recommendations?: RecommendationDetail[];
+  pipelineSteps?: AtsPipelineStep[];
+  disclaimer?: string;
 }
 export interface SkillGapResult {
   matchingSkills: string[]; missingSkills: string[]; weakAreas: string[];
@@ -27,6 +133,8 @@ export interface RoadmapTask {
 export interface RoadmapPlan {
   id: string; duration: 30 | 60 | 90; role: string;
   tasks: RoadmapTask[]; completionPercentage: number;
+  completedTasks?: number;
+  totalTasks?: number;
 }
 export interface HiringRound {
   round: number; name: string; duration: string; difficulty: string;

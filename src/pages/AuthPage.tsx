@@ -3,12 +3,14 @@ import {
   signInWithEmailAndPassword, 
   createUserWithEmailAndPassword, 
   signInWithPopup, 
+  signInAnonymously,
   googleProvider,
   auth,
   sendPasswordResetEmail,
   updateProfile
 } from '../firebase/config';
-import { Zap, Mail, Lock, User, Phone, Eye, EyeOff, Loader, Sparkles } from 'lucide-react';
+import { Zap, Mail, Lock, User, Phone, Eye, EyeOff, Loader, Sparkles, ArrowRight } from 'lucide-react';
+import AmbientBackground from '../components/AmbientBackground';
 
 export default function AuthPage() {
   const [mode, setMode] = useState<'login' | 'signup' | 'forgot'>('login');
@@ -20,6 +22,22 @@ export default function AuthPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
+
+  const handleDemoLogin = async () => {
+    setLoading(true);
+    setError('');
+    try {
+      // Use real Firebase Anonymous Auth — ensures auth.currentUser is set
+      // and all downstream Supabase JWT calls work correctly.
+      await signInAnonymously(auth);
+      // AppContext's onAuthStateChanged will automatically populate user state.
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Demo login failed';
+      setError(msg);
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const handleEmailAuth = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -61,25 +79,23 @@ export default function AuthPage() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center relative overflow-hidden px-4 py-12 bg-dark-900">
-      {/* Background Orbs */}
-      <div className="absolute top-1/4 left-1/4 w-[350px] h-[350px] rounded-full bg-primary-600/10 blur-[100px] animate-pulse-slow" />
-      <div className="absolute bottom-1/4 right-1/4 w-[350px] h-[350px] rounded-full bg-accent-600/10 blur-[100px] animate-pulse-slow" style={{ animationDelay: '2s' }} />
+    <div className="min-h-screen flex items-center justify-center relative overflow-hidden px-4 py-8 bg-dark-900">
+      <AmbientBackground />
 
       <div className="w-full max-w-md relative z-10">
         {/* Brand Logo */}
-        <div className="flex flex-col items-center mb-8 animate-slide-up">
+        <div className="flex flex-col items-center mb-6 animate-slide-up">
           <div className="w-12 h-12 rounded-2xl flex items-center justify-center mb-3 shadow-glow-blue" style={{ background: 'linear-gradient(135deg, var(--theme-primary), var(--theme-secondary))' }}>
             <Zap size={24} className="text-white" />
           </div>
           <h1 className="text-3xl font-display font-black text-white tracking-tight">
-            SkillGap <span className="gradient-text">AI</span>
+            PDD <span className="gradient-text">Final App</span>
           </h1>
           <p className="text-sm text-slate-400 mt-1">Learn What You're Missing</p>
         </div>
 
         {/* Glassmorphism Card */}
-        <div className="glass-card p-8 border border-white/10 shadow-glass animate-slide-up relative">
+        <div className="glass-card p-6 sm:p-8 border border-white/10 shadow-glass animate-slide-up relative">
           {/* Accent corner line */}
           <div className="absolute top-0 left-0 right-0 h-[2px] rounded-t-2xl" style={{ background: 'linear-gradient(90deg, var(--theme-primary), var(--theme-secondary))' }} />
 
@@ -242,6 +258,14 @@ export default function AuthPage() {
                   />
                 </svg>
                 Sign In with Google
+              </button>
+
+              <button 
+                type="button"
+                onClick={handleDemoLogin}
+                className="w-full mt-2.5 py-2.5 rounded-xl border border-primary-500/30 text-xs font-bold text-primary-300 bg-primary-500/10 hover:bg-primary-500/20 transition-all flex items-center justify-center gap-1.5 shadow-glow-blue"
+              >
+                <Sparkles size={14} className="text-amber-300" /> Enter Demo Mode (Instant Access) <ArrowRight size={13} />
               </button>
             </>
           )}

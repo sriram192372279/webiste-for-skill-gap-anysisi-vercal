@@ -1,0 +1,202 @@
+# ============================================================================
+# Composite Action: Send Notifications
+# ============================================================================
+# Sends pipeline status notifications to Slack, Microsoft Teams, Discord,
+# and Email. Each channel is optional — only sends if the corresponding
+# webhook secret is configured.
+#
+# Usage:
+#   - uses: ./.github/actions/notify
+#     with:
+#       status: 'success'
+#       stage: 'Full E2E Pipeline'
+#       slack-webhook: ${{ secrets.SLACK_WEBHOOK }}
+#       teams-webhook: ${{ secrets.TEAMS_WEBHOOK }}
+#       discord-webhook: ${{ secrets.DISCORD_WEBHOOK }}
+# ============================================================================
+
+name: 'Send Pipeline Notifications'
+description: 'Send notifications to Slack, Teams, Discord, and Email on pipeline events'
+
+inputs:
+  status:
+    description: 'Pipeline status: success, failure, cancelled'
+    required: true
+    default: 'success'
+  stage:
+    description: 'Pipeline stage name'
+    required: true
+    default: 'CI/CD Pipeline'
+  message:
+    description: 'Custom notification message'
+    required: false
+    default: ''
+  slack-webhook:
+    description: 'Slack Incoming Webhook URL'
+    required: false
+    default: ''
+  teams-webhook:
+    description: 'Microsoft Teams Incoming Webhook URL'
+    required: false
+    default: ''
+  discord-webhook:
+    description: 'Discord Webhook URL'
+    required: false
+    default: ''
+
+runs:
+  using: 'composite'
+  steps:
+    # ── Slack Notification ─────────────────────────────────────────────
+    - name: Send Slack Notification
+      if: inputs.slack-webhook != ''
+      shell: bash
+      env:
+        SLACK_WEBHOOK: ${{ inputs.slack-webhook }}
+        STATUS: ${{ inputs.status }}
+        STAGE: ${{ inputs.stage }}
+        MESSAGE: ${{ inputs.message }}
+      run: |
+        if [ "$STATUS" = "success" ]; then
+          COLOR="#22c55e"; EMOJI=":white_check_mark:"
+        elif [ "$STATUS" = "failure" ]; then
+          COLOR="#ef4444"; EMOJI=":x:"
+        else
+          COLOR="#f59e0b"; EMOJI=":warning:"
+        fi
+
+        CUSTOM_MSG="${MESSAGE:-Pipeline stage *${STAGE}* completed with status: *${STATUS}*}"
+
+        PAYLOAD=$(cat <<SLACKEOF
+        {
+          "attachments": [{
+            "color": "${COLOR}",
+            "blocks": [
+              {
+                "type": "header",
+                "text": { "type": "plain_text", "text": "${EMOJI} ${STAGE} — ${STATUS^^}", "emoji": true }
+              },
+              {
+                "type": "section",
+                "fields": [
+                  { "type": "mrkdwn", "text": "*Repository:*\n${{ github.repository }}" },
+                  { "type": "mrkdwn", "text": "*Branch:*\n${{ github.ref_name }}" },
+                  { "type": "mrkdwn", "text": "*Commit:*\n\`${{ github.sha }}\`" },
+                  { "type": "mrkdwn", "text": "*Actor:*\n${{ github.actor }}" }
+                ]
+              },
+              {
+                "type": "section",
+                "text": { "type": "mrkdwn", "text": "${CUSTOM_MSG}" }
+              },
+              {
+                "type": "actions",
+                "elements": [{
+                  "type": "button",
+                  "text": { "type": "plain_text", "text": "View Run" },
+                  "url": "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+                }]
+              }
+            ]
+          }]
+        }
+        SLACKEOF
+        )
+
+        curl -s -X POST -H 'Content-Type: application/json' -d "$PAYLOAD" "$SLACK_WEBHOOK" \
+          && echo "✅ Slack notification sent" \
+          || echo "⚠️ Failed to send Slack notification"
+
+    # ── Microsoft Teams Notification ───────────────────────────────────
+    - name: Send Microsoft Teams Notification
+      if: inputs.teams-webhook != ''
+      shell: bash
+      env:
+        TEAMS_WEBHOOK: ${{ inputs.teams-webhook }}
+        STATUS: ${{ inputs.status }}
+        STAGE: ${{ inputs.stage }}
+        MESSAGE: ${{ inputs.message }}
+      run: |
+        if [ "$STATUS" = "success" ]; then
+          THEME_COLOR="22c55e"; STATUS_ICON="✅"
+        elif [ "$STATUS" = "failure" ]; then
+          THEME_COLOR="ef4444"; STATUS_ICON="❌"
+        else
+          THEME_COLOR="f59e0b"; STATUS_ICON="⚠️"
+        fi
+
+        CUSTOM_MSG="${MESSAGE:-Pipeline stage ${STAGE} completed with status: ${STATUS}}"
+
+        PAYLOAD=$(cat <<TEAMSEOF
+        {
+          "@type": "MessageCard",
+          "@context": "http://schema.org/extensions",
+          "themeColor": "${THEME_COLOR}",
+          "summary": "${STATUS_ICON} ${STAGE} — ${STATUS}",
+          "sections": [{
+            "activityTitle": "${STATUS_ICON} ${STAGE} — ${STATUS^^}",
+            "facts": [
+              { "name": "Repository", "value": "${{ github.repository }}" },
+              { "name": "Branch", "value": "${{ github.ref_name }}" },
+              { "name": "Commit", "value": "${{ github.sha }}" },
+              { "name": "Actor", "value": "${{ github.actor }}" }
+            ],
+            "text": "${CUSTOM_MSG}"
+          }],
+          "potentialAction": [{
+            "@type": "OpenUri",
+            "name": "View Run",
+            "targets": [{ "os": "default", "uri": "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" }]
+          }]
+        }
+        TEAMSEOF
+        )
+
+        curl -s -X POST -H 'Content-Type: application/json' -d "$PAYLOAD" "$TEAMS_WEBHOOK" \
+          && echo "✅ Teams notification sent" \
+          || echo "⚠️ Failed to send Teams notification"
+
+    # ── Discord Notification ───────────────────────────────────────────
+    - name: Send Discord Notification
+      if: inputs.discord-webhook != ''
+      shell: bash
+      env:
+        DISCORD_WEBHOOK: ${{ inputs.discord-webhook }}
+        STATUS: ${{ inputs.status }}
+        STAGE: ${{ inputs.stage }}
+        MESSAGE: ${{ inputs.message }}
+      run: |
+        if [ "$STATUS" = "success" ]; then
+          COLOR=2280539; STATUS_ICON="✅"      # Green (#22c55e -> int)
+        elif [ "$STATUS" = "failure" ]; then
+          COLOR=15548468; STATUS_ICON="❌"     # Red (#ef4444 -> int)
+        else
+          COLOR=16105995; STATUS_ICON="⚠️"     # Amber (#f59e0b -> int)
+        fi
+
+        CUSTOM_MSG="${MESSAGE:-Pipeline stage **${STAGE}** completed with status: **${STATUS}**}"
+        RUN_URL="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+
+        PAYLOAD=$(cat <<DISCORDEOF
+        {
+          "embeds": [{
+            "title": "${STATUS_ICON} ${STAGE} — ${STATUS^^}",
+            "description": "${CUSTOM_MSG}",
+            "color": ${COLOR},
+            "fields": [
+              { "name": "Repository", "value": "${{ github.repository }}", "inline": true },
+              { "name": "Branch", "value": "${{ github.ref_name }}", "inline": true },
+              { "name": "Actor", "value": "${{ github.actor }}", "inline": true },
+              { "name": "Commit", "value": "\`${{ github.sha }}\`", "inline": false }
+            ],
+            "url": "${RUN_URL}",
+            "timestamp": "$(date -u +%Y-%m-%dT%H:%M:%SZ)",
+            "footer": { "text": "Skill Gap AI CI/CD Pipeline" }
+          }]
+        }
+        DISCORDEOF
+        )
+
+        curl -s -X POST -H 'Content-Type: application/json' -d "$PAYLOAD" "$DISCORD_WEBHOOK" \
+          && echo "✅ Discord notification sent" \
+          || echo "⚠️ Failed to send Discord notification"

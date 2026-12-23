@@ -1,0 +1,252 @@
+# ============================================================================
+# Composite Action: Generate Multi-Format Report
+# ============================================================================
+# Generates HTML, Markdown, JSON, and JUnit XML reports for any pipeline stage.
+# Produces enterprise-quality reports with consistent formatting.
+#
+# Usage:
+#   - uses: ./.github/actions/generate-report
+#     with:
+#       stage-name: 'Unit Tests'
+#       status: 'passed'
+#       tests-total: '150'
+#       tests-passed: '148'
+#       tests-failed: '2'
+#       coverage: '87.5'
+#       duration: '45s'
+# ============================================================================
+
+name: 'Generate Pipeline Report'
+description: 'Generate HTML, Markdown, JSON, and JUnit XML reports for a pipeline stage'
+
+inputs:
+  stage-name:
+    description: 'Name of the pipeline stage (e.g., Unit Tests, Selenium Tests)'
+    required: true
+  status:
+    description: 'Overall status: passed, failed, warning'
+    required: true
+    default: 'passed'
+  tests-total:
+    description: 'Total number of tests'
+    required: false
+    default: '0'
+  tests-passed:
+    description: 'Number of tests passed'
+    required: false
+    default: '0'
+  tests-failed:
+    description: 'Number of tests failed'
+    required: false
+    default: '0'
+  tests-skipped:
+    description: 'Number of tests skipped'
+    required: false
+    default: '0'
+  coverage:
+    description: 'Code coverage percentage'
+    required: false
+    default: 'N/A'
+  duration:
+    description: 'Execution duration'
+    required: false
+    default: '0s'
+  output-dir:
+    description: 'Directory to write reports to'
+    required: false
+    default: 'reports'
+  extra-data:
+    description: 'Additional JSON data to include in the report'
+    required: false
+    default: '{}'
+
+outputs:
+  report-html:
+    description: 'Path to generated HTML report'
+    value: ${{ steps.generate.outputs.html-path }}
+  report-md:
+    description: 'Path to generated Markdown report'
+    value: ${{ steps.generate.outputs.md-path }}
+  report-json:
+    description: 'Path to generated JSON report'
+    value: ${{ steps.generate.outputs.json-path }}
+  report-xml:
+    description: 'Path to generated JUnit XML report'
+    value: ${{ steps.generate.outputs.xml-path }}
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Generate Reports
+      id: generate
+      shell: bash
+      env:
+        STAGE_NAME: ${{ inputs.stage-name }}
+        STATUS: ${{ inputs.status }}
+        TESTS_TOTAL: ${{ inputs.tests-total }}
+        TESTS_PASSED: ${{ inputs.tests-passed }}
+        TESTS_FAILED: ${{ inputs.tests-failed }}
+        TESTS_SKIPPED: ${{ inputs.tests-skipped }}
+        COVERAGE: ${{ inputs.coverage }}
+        DURATION: ${{ inputs.duration }}
+        OUTPUT_DIR: ${{ inputs.output-dir }}
+        EXTRA_DATA: ${{ inputs.extra-data }}
+      run: |
+        mkdir -p "$OUTPUT_DIR"
+        TIMESTAMP=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+        STAGE_SLUG=$(echo "$STAGE_NAME" | tr '[:upper:] ' '[:lower:]-' | tr -cd 'a-z0-9-')
+        STATUS_ICON="✅"
+        STATUS_COLOR="#22c55e"
+        if [ "$STATUS" = "failed" ]; then STATUS_ICON="❌"; STATUS_COLOR="#ef4444"; fi
+        if [ "$STATUS" = "warning" ]; then STATUS_ICON="⚠️"; STATUS_COLOR="#f59e0b"; fi
+
+        # ── HTML Report ──────────────────────────────────────────────────
+        HTML_PATH="$OUTPUT_DIR/${STAGE_SLUG}-report.html"
+        cat > "$HTML_PATH" <<HTMLEOF
+        <!DOCTYPE html>
+        <html lang="en">
+        <head>
+          <meta charset="UTF-8">
+          <meta name="viewport" content="width=device-width, initial-scale=1.0">
+          <title>${STAGE_NAME} — Pipeline Report</title>
+          <style>
+            :root { --bg: #0f172a; --card: #1e293b; --border: #334155; --text: #e2e8f0; --accent: ${STATUS_COLOR}; }
+            * { margin: 0; padding: 0; box-sizing: border-box; }
+            body { font-family: 'Segoe UI', system-ui, sans-serif; background: var(--bg); color: var(--text); padding: 2rem; }
+            .container { max-width: 800px; margin: 0 auto; }
+            .header { background: linear-gradient(135deg, var(--card), #0f172a); border: 1px solid var(--border); border-radius: 16px; padding: 2rem; margin-bottom: 1.5rem; text-align: center; }
+            .header h1 { font-size: 1.8rem; margin-bottom: 0.5rem; }
+            .badge { display: inline-block; padding: 0.25rem 1rem; border-radius: 999px; font-weight: 600; font-size: 0.9rem; background: var(--accent); color: #fff; }
+            .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 1.5rem; margin-bottom: 1rem; }
+            .metric-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 1rem; }
+            .metric { text-align: center; padding: 1rem; background: rgba(255,255,255,0.03); border-radius: 8px; }
+            .metric .value { font-size: 2rem; font-weight: 700; color: var(--accent); }
+            .metric .label { font-size: 0.85rem; color: #94a3b8; margin-top: 0.25rem; }
+            .footer { text-align: center; color: #64748b; font-size: 0.8rem; margin-top: 2rem; }
+          </style>
+        </head>
+        <body>
+          <div class="container">
+            <div class="header">
+              <h1>${STATUS_ICON} ${STAGE_NAME}</h1>
+              <span class="badge">${STATUS}</span>
+              <p style="margin-top:0.75rem;color:#94a3b8">Generated at ${TIMESTAMP}</p>
+            </div>
+            <div class="card">
+              <h2 style="margin-bottom:1rem">Test Metrics</h2>
+              <div class="metric-grid">
+                <div class="metric"><div class="value">${TESTS_TOTAL}</div><div class="label">Total Tests</div></div>
+                <div class="metric"><div class="value">${TESTS_PASSED}</div><div class="label">Passed</div></div>
+                <div class="metric"><div class="value" style="color:#ef4444">${TESTS_FAILED}</div><div class="label">Failed</div></div>
+                <div class="metric"><div class="value">${TESTS_SKIPPED}</div><div class="label">Skipped</div></div>
+                <div class="metric"><div class="value">${COVERAGE}</div><div class="label">Coverage %</div></div>
+                <div class="metric"><div class="value">${DURATION}</div><div class="label">Duration</div></div>
+              </div>
+            </div>
+            <div class="footer">
+              <p>Skill Gap AI — Enterprise CI/CD Pipeline Report</p>
+              <p>Repository: ${{ github.repository }} | Run #${{ github.run_number }}</p>
+            </div>
+          </div>
+        </body>
+        </html>
+        HTMLEOF
+
+        # ── Markdown Report ──────────────────────────────────────────────
+        MD_PATH="$OUTPUT_DIR/${STAGE_SLUG}-report.md"
+        cat > "$MD_PATH" <<MDEOF
+        # ${STATUS_ICON} ${STAGE_NAME} — Report
+
+        **Status:** ${STATUS}
+        **Generated:** ${TIMESTAMP}
+        **Run:** #${{ github.run_number }} | **Repository:** ${{ github.repository }}
+
+        ---
+
+        ## Test Metrics
+
+        | Metric       | Value           |
+        |-------------|-----------------|
+        | Total Tests  | ${TESTS_TOTAL}  |
+        | Passed       | ${TESTS_PASSED} |
+        | Failed       | ${TESTS_FAILED} |
+        | Skipped      | ${TESTS_SKIPPED}|
+        | Coverage     | ${COVERAGE}%    |
+        | Duration     | ${DURATION}     |
+
+        ---
+        *Skill Gap AI — Enterprise CI/CD Pipeline*
+        MDEOF
+
+        # ── JSON Report ──────────────────────────────────────────────────
+        JSON_PATH="$OUTPUT_DIR/${STAGE_SLUG}-report.json"
+        cat > "$JSON_PATH" <<JSONEOF
+        {
+          "stage": "${STAGE_NAME}",
+          "status": "${STATUS}",
+          "timestamp": "${TIMESTAMP}",
+          "repository": "${{ github.repository }}",
+          "run_number": ${{ github.run_number }},
+          "commit_sha": "${{ github.sha }}",
+          "metrics": {
+            "tests_total": ${TESTS_TOTAL},
+            "tests_passed": ${TESTS_PASSED},
+            "tests_failed": ${TESTS_FAILED},
+            "tests_skipped": ${TESTS_SKIPPED},
+            "coverage": "${COVERAGE}",
+            "duration": "${DURATION}"
+          },
+          "extra": ${EXTRA_DATA}
+        }
+        JSONEOF
+
+        # ── JUnit XML Report ─────────────────────────────────────────────
+        XML_PATH="$OUTPUT_DIR/${STAGE_SLUG}-report.xml"
+        cat > "$XML_PATH" <<XMLEOF
+        <?xml version="1.0" encoding="UTF-8"?>
+        <testsuites name="${STAGE_NAME}" tests="${TESTS_TOTAL}" failures="${TESTS_FAILED}" skipped="${TESTS_SKIPPED}" time="0" timestamp="${TIMESTAMP}">
+          <testsuite name="${STAGE_NAME}" tests="${TESTS_TOTAL}" failures="${TESTS_FAILED}" skipped="${TESTS_SKIPPED}">
+            <testcase classname="${STAGE_SLUG}" name="Pipeline Stage Execution" time="0">
+              $([ "$STATUS" = "failed" ] && echo '<failure message="Stage failed">Tests failed: '${TESTS_FAILED}'</failure>')
+            </testcase>
+          </testsuite>
+        </testsuites>
+        XMLEOF
+
+        # ── Set outputs ──────────────────────────────────────────────────
+        echo "html-path=$HTML_PATH" >> $GITHUB_OUTPUT
+        echo "md-path=$MD_PATH" >> $GITHUB_OUTPUT
+        echo "json-path=$JSON_PATH" >> $GITHUB_OUTPUT
+        echo "xml-path=$XML_PATH" >> $GITHUB_OUTPUT
+        echo "✅ Reports generated in $OUTPUT_DIR/"
+
+    # ── Write to GitHub Step Summary ─────────────────────────────────────
+    - name: Write GitHub Summary
+      shell: bash
+      env:
+        STAGE_NAME: ${{ inputs.stage-name }}
+        STATUS: ${{ inputs.status }}
+        TESTS_TOTAL: ${{ inputs.tests-total }}
+        TESTS_PASSED: ${{ inputs.tests-passed }}
+        TESTS_FAILED: ${{ inputs.tests-failed }}
+        COVERAGE: ${{ inputs.coverage }}
+        DURATION: ${{ inputs.duration }}
+      run: |
+        STATUS_ICON="✅"
+        if [ "$STATUS" = "failed" ]; then STATUS_ICON="❌"; fi
+        if [ "$STATUS" = "warning" ]; then STATUS_ICON="⚠️"; fi
+
+        cat >> $GITHUB_STEP_SUMMARY <<EOF
+
+        ### ${STATUS_ICON} ${STAGE_NAME}
+
+        | Metric | Value |
+        |--------|-------|
+        | Status | **${STATUS}** |
+        | Total | ${TESTS_TOTAL} |
+        | Passed | ${TESTS_PASSED} |
+        | Failed | ${TESTS_FAILED} |
+        | Coverage | ${COVERAGE}% |
+        | Duration | ${DURATION} |
+
+        EOF

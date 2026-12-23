@@ -148,6 +148,14 @@ export const ROLE_REQUIREMENTS: Record<string, RoleRequirements> = {
     outdated: ['Manual testing only', 'UFT', 'QTP'],
     prerequisites: ['Basic Programming', 'QA Fundamentals'],
   },
+  'QA Engineer': {
+    required: ['SQL', 'Git', 'API Testing', 'Postman', 'Testing Principles', 'Bug Tracking', 'Test Cases', 'Python'],
+    preferred: ['Selenium', 'Jira', 'Cypress', 'Jenkins', 'Docker', 'Test Automation', 'Regression Testing'],
+    bonus: ['Playwright', 'Appium', 'JMeter', 'CI/CD', 'Linux', 'Java'],
+    emerging: ['AI Testing', 'Playwright'],
+    outdated: ['UFT', 'QTP'],
+    prerequisites: ['Basic Programming', 'Testing Fundamentals'],
+  },
   'UI/UX Designer': {
     required: ['Figma', 'Wireframing', 'Prototyping', 'User Research', 'Design Systems', 'Information Architecture', 'Interaction Design', 'UI Design', 'Typography'],
     preferred: ['Adobe XD', 'Illustrator', 'Photoshop', 'Usability Testing', 'Heuristic Evaluation', 'Design Handoff', 'Hotjar', 'User Personas'],

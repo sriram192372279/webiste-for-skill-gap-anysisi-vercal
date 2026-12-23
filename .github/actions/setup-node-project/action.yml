@@ -1,0 +1,74 @@
+# ============================================================================
+# Composite Action: Setup Node.js Project
+# ============================================================================
+# Reusable action that sets up Node.js, restores npm cache, and installs
+# dependencies. Used by all jobs requiring the Node.js build environment.
+#
+# Usage:
+#   - uses: ./.github/actions/setup-node-project
+#     with:
+#       node-version: '24'
+# ============================================================================
+
+name: 'Setup Node.js Project'
+description: 'Checkout, setup Node.js with cache, and install npm dependencies'
+
+inputs:
+  node-version:
+    description: 'Node.js version to use'
+    required: false
+    default: '24'
+  working-directory:
+    description: 'Working directory for npm commands'
+    required: false
+    default: '.'
+
+runs:
+  using: 'composite'
+  steps:
+    # ── Step 1: Checkout repository ──────────────────────────────────────
+    - name: Checkout Repository
+      uses: actions/checkout@v4
+      with:
+        fetch-depth: 1
+
+    # ── Step 2: Setup Node.js with npm cache ─────────────────────────────
+    - name: Setup Node.js ${{ inputs.node-version }}
+      uses: actions/setup-node@v4
+      with:
+        node-version: ${{ inputs.node-version }}
+        cache: 'npm'
+        cache-dependency-path: '${{ inputs.working-directory }}/package-lock.json'
+
+    # ── Step 3: Restore additional caches ────────────────────────────────
+    - name: Cache node_modules
+      uses: actions/cache@v4
+      id: cache-node-modules
+      with:
+        path: ${{ inputs.working-directory }}/node_modules
+        key: node-modules-${{ runner.os }}-${{ hashFiles(format('{0}/package-lock.json', inputs.working-directory)) }}
+        restore-keys: |
+          node-modules-${{ runner.os }}-
+
+    # ── Step 4: Install dependencies (skip if fully cached) ──────────────
+    - name: Install Dependencies
+      if: steps.cache-node-modules.outputs.cache-hit != 'true'
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: |
+        echo "📦 Installing npm dependencies..."
+        npm ci --prefer-offline --no-audit
+        echo "✅ Dependencies installed successfully"
+
+    # ── Step 5: Print environment info ───────────────────────────────────
+    - name: Print Environment Info
+      shell: bash
+      run: |
+        echo "══════════════════════════════════════════"
+        echo "  Node.js Environment"
+        echo "══════════════════════════════════════════"
+        echo "  Node.js : $(node -v)"
+        echo "  npm     : $(npm -v)"
+        echo "  OS      : ${{ runner.os }}"
+        echo "  Arch    : $(uname -m)"
+        echo "══════════════════════════════════════════"

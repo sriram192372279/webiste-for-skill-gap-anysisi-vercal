@@ -1,9 +1,9 @@
-import { useState, Component } from 'react';
+import { useState, useEffect, Component } from 'react';
 import type { ReactNode, ErrorInfo } from 'react';
-import { auth, signOut } from './firebase/config';
 import { AppProvider, useApp } from './context/AppContext';
 import Navbar from './components/Navbar';
 import Sidebar from './components/Sidebar';
+import AmbientBackground from './components/AmbientBackground';
 import Dashboard from './pages/Dashboard';
 import ResumePage from './pages/ResumePage';
 import SkillGapPage from './pages/SkillGapPage';
@@ -15,11 +15,14 @@ import MentorPage from './pages/MentorPage';
 import AchievementsPage from './pages/AchievementsPage';
 import AnalyticsPage from './pages/AnalyticsPage';
 import ReportsPage from './pages/ReportsPage';
+import HistoryPage from './pages/HistoryPage';
 import AdminPage from './pages/AdminPage';
 import AuthPage from './pages/AuthPage';
 import ResumeMakerPage from './pages/ResumeMakerPage';
 import ProfilePage from './pages/ProfilePage';
 import { Loader, Zap, AlertTriangle } from 'lucide-react';
+import { WindowManagerProvider } from './context/WindowManagerContext';
+import MacDesktopWorkspace from './components/MacDesktopWorkspace';
 
 const MODULE_MAP: Record<string, React.ComponentType> = {
   dashboard: Dashboard,
@@ -33,6 +36,7 @@ const MODULE_MAP: Record<string, React.ComponentType> = {
   achievements: AchievementsPage,
   analytics: AnalyticsPage,
   reports: ReportsPage,
+  history: HistoryPage,
   admin: AdminPage,
   'resume-maker': ResumeMakerPage,
   settings: ProfilePage,
@@ -49,7 +53,7 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { hasError: boole
     return { hasError: true, error };
   }
   componentDidCatch(error: Error, info: ErrorInfo) {
-    console.error('SkillGap AI Error:', error, info);
+    console.error('PDD Final App Error:', error, info);
   }
   render() {
     if (this.state.hasError) {
@@ -75,11 +79,12 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { hasError: boole
 
 // ─── Footer ──────────────────────────────────────────────────────────────────
 function AppFooter() {
+  const { darkMode } = useApp();
   return (
-    <footer className="border-t border-white/5 py-4 px-6 text-center">
-      <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2">
+    <footer className={`border-t py-3 px-4 sm:px-6 text-center ${darkMode ? 'border-white/5' : 'border-black/5'}`}>
+      <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-1.5">
         <p className="text-xs text-slate-600">
-          © {new Date().getFullYear()} SkillGap AI. All rights reserved.
+          © {new Date().getFullYear()} PDD Final App. All rights reserved.
         </p>
         <p className="text-xs text-slate-600">
           v1.0.0 · Patent-level Career Intelligence
@@ -90,8 +95,29 @@ function AppFooter() {
 }
 
 function AppLayout() {
-  const { activeModule, darkMode, user, authLoading, resumeScore, setActiveModule } = useApp();
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const { 
+    activeModule, 
+    darkMode, 
+    user, 
+    authLoading, 
+    multiWindowEnabled
+  } = useApp();
+  const [sidebarOpen, setSidebarOpen] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 768 : true
+  );
+  const [isMobile, setIsMobile] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth < 768 : false
+  );
+
+  useEffect(() => {
+    const handleResize = () => {
+      const mobile = window.innerWidth < 768;
+      setIsMobile(mobile);
+      if (mobile) setSidebarOpen(false);
+    };
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
 
   // If Firebase Auth status is being determined, show a premium loading experience
   if (authLoading) {
@@ -112,59 +138,36 @@ function AppLayout() {
 
   // If user is not logged in, present AuthPage
   if (!user) {
-    return <AuthPage />;
-  }
-
-  const hasData = !!resumeScore && (resumeScore.ats > 0 || resumeScore.technical > 0);
-
-  if (!hasData && activeModule !== 'resume-maker') {
     return (
-      <div className={`min-h-screen animated-bg ${darkMode ? 'dark' : 'light'} flex flex-col`}>
-        {/* Minimal Setup Header */}
-        <header className="fixed top-0 left-0 right-0 h-16 flex items-center justify-between px-6 z-50 bg-dark-950/80 backdrop-blur-md border-b border-white/5">
-          <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-lg flex items-center justify-center text-white font-bold text-sm" style={{ background: 'linear-gradient(135deg, var(--theme-primary), var(--theme-secondary))' }}>
-              <Zap size={14} />
-            </div>
-            <span className="font-display font-bold text-white text-base tracking-wide">SkillGap AI</span>
-          </div>
-          <div className="flex items-center gap-4">
-            <span className="text-xs text-slate-400 hidden sm:inline">Logged in as {user.email}</span>
-            <button 
-              onClick={() => signOut(auth)} 
-              className="text-xs text-red-400 hover:text-red-300 font-semibold transition"
-            >
-              Sign Out
-            </button>
-          </div>
-        </header>
-        <main className="flex-1 pt-16 flex items-center justify-center p-4">
-          <div className="w-full max-w-4xl">
-            <ResumePage />
-          </div>
-        </main>
-        <AppFooter />
-      </div>
+      <AuthPage />
     );
   }
 
-  const ActivePage = MODULE_MAP[activeModule] || Dashboard;
+  const isAdminUser = user?.role === 'admin';
+  const requestedModule = activeModule;
+  // RBAC: non-admin users cannot access admin module
+  const safeModule = requestedModule === 'admin' && !isAdminUser ? 'dashboard' : requestedModule;
+  const ActiveComponent = MODULE_MAP[safeModule] || Dashboard;
+  const isDesktopMultiWindow = multiWindowEnabled && !isMobile;
 
   return (
-    <div className={`min-h-screen animated-bg ${darkMode ? 'dark' : 'light'} flex flex-col`}>
+    <div className={`min-h-screen animated-bg ${darkMode ? 'dark' : 'light'} flex flex-col relative`}>
+      <AmbientBackground />
       <Navbar onMenuToggle={() => setSidebarOpen(!sidebarOpen)} sidebarOpen={sidebarOpen} />
       <Sidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} />
       <main
-        className="transition-all duration-300 pt-16 flex-1"
-        style={{ marginLeft: sidebarOpen ? '256px' : '0', paddingLeft: 0 }}
+        className={`transition-all duration-300 pt-16 flex-1 relative z-10 ${isDesktopMultiWindow ? 'overflow-hidden' : 'overflow-y-auto'}`}
+        style={{ marginLeft: sidebarOpen && !isMobile ? '256px' : '0' }}
       >
-        <div className="p-4 sm:p-6 max-w-7xl mx-auto">
-          <ActivePage />
-        </div>
+        {isDesktopMultiWindow ? (
+          <MacDesktopWorkspace />
+        ) : (
+          <div className={`p-4 md:p-6 mx-auto space-y-5 ${activeModule === 'resume-maker' ? 'max-w-[1750px] w-full' : 'max-w-7xl'}`}>
+            <ActiveComponent />
+            <AppFooter />
+          </div>
+        )}
       </main>
-      <div style={{ marginLeft: sidebarOpen ? '256px' : '0' }} className="transition-all duration-300">
-        <AppFooter />
-      </div>
     </div>
   );
 }
@@ -173,7 +176,9 @@ export default function App() {
   return (
     <ErrorBoundary>
       <AppProvider>
-        <AppLayout />
+        <WindowManagerProvider>
+          <AppLayout />
+        </WindowManagerProvider>
       </AppProvider>
     </ErrorBoundary>
   );

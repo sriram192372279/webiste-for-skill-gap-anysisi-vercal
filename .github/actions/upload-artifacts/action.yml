@@ -1,0 +1,68 @@
+# ============================================================================
+# Composite Action: Upload Pipeline Artifacts
+# ============================================================================
+# Standardized artifact upload with consistent naming conventions and
+# configurable retention policies.
+#
+# Usage:
+#   - uses: ./.github/actions/upload-artifacts
+#     with:
+#       artifact-name: 'unit-test-report'
+#       path: 'reports/'
+#       retention-days: '30'
+# ============================================================================
+
+name: 'Upload Pipeline Artifacts'
+description: 'Upload artifacts with standardized naming and retention'
+
+inputs:
+  artifact-name:
+    description: 'Name for the uploaded artifact'
+    required: true
+  path:
+    description: 'Path to the files to upload'
+    required: true
+    default: 'reports/'
+  retention-days:
+    description: 'Number of days to retain the artifact'
+    required: false
+    default: '30'
+  if-no-files-found:
+    description: 'Behavior if no files found: warn, error, ignore'
+    required: false
+    default: 'warn'
+
+runs:
+  using: 'composite'
+  steps:
+    # ── Step 1: Verify files exist ───────────────────────────────────────
+    - name: Verify artifact path
+      shell: bash
+      run: |
+        if [ -d "${{ inputs.path }}" ]; then
+          FILE_COUNT=$(find "${{ inputs.path }}" -type f | wc -l)
+          echo "📦 Found ${FILE_COUNT} file(s) in ${{ inputs.path }}"
+          ls -la "${{ inputs.path }}/" 2>/dev/null || true
+        elif [ -f "${{ inputs.path }}" ]; then
+          echo "📦 Found file: ${{ inputs.path }}"
+        else
+          echo "⚠️ Path not found: ${{ inputs.path }}"
+        fi
+
+    # ── Step 2: Upload artifact ──────────────────────────────────────────
+    - name: Upload ${{ inputs.artifact-name }}
+      uses: actions/upload-artifact@v4
+      with:
+        name: ${{ inputs.artifact-name }}
+        path: ${{ inputs.path }}
+        retention-days: ${{ inputs.retention-days }}
+        if-no-files-found: ${{ inputs.if-no-files-found }}
+        compression-level: 6
+
+    # ── Step 3: Log upload ───────────────────────────────────────────────
+    - name: Log artifact upload
+      shell: bash
+      run: |
+        echo "✅ Artifact '${{ inputs.artifact-name }}' uploaded successfully"
+        echo "   Retention: ${{ inputs.retention-days }} days"
+        echo "   Source: ${{ inputs.path }}"

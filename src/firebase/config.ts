@@ -5,14 +5,11 @@ import {
   signInWithPopup, 
   signInWithEmailAndPassword, 
   createUserWithEmailAndPassword,
+  signInAnonymously,
   signOut,
   updateProfile,
   sendPasswordResetEmail
 } from "firebase/auth";
-
-import { getFirestore } from "firebase/firestore";
-import { getDatabase } from "firebase/database";
-import { getStorage } from "firebase/storage";
 
 const firebaseConfig = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY || "AIzaSyA1G0m4qcc92M2181PM-MFkxL7M1y6Afpo",
@@ -24,18 +21,16 @@ const firebaseConfig = {
   measurementId: import.meta.env.VITE_FIREBASE_MEASUREMENT_ID || "G-8X1S6E8LS4"
 };
 
-// Initialize Firebase
+// Initialize Firebase (Authentication Only)
 const app = initializeApp(firebaseConfig);
 export const auth = getAuth(app);
-export const db = getFirestore(app);
-export const rtdb = getDatabase(app);
-export const storage = getStorage(app);
 export const googleProvider = new GoogleAuthProvider();
 
 export { 
   signInWithPopup, 
   signInWithEmailAndPassword, 
-  createUserWithEmailAndPassword, 
+  createUserWithEmailAndPassword,
+  signInAnonymously,
   signOut,
   updateProfile,
   sendPasswordResetEmail
