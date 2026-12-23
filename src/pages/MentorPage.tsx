@@ -3,10 +3,10 @@ import { useApp } from '../context/AppContext';
 import { Send, Bot, User, RefreshCw, Wifi, WifiOff } from 'lucide-react';
 import type { ChatMessage } from '../types';
 import {
-  saveMentorChatMessage,
-  fetchMentorChatHistory,
-  clearMentorChatHistory,
-} from '../supabase/supabaseService';
+  saveMentorMessageToFirestore,
+  subscribeMentorChat,
+  clearMentorChatInFirestore,
+} from '../firebase/firestoreSync';
 
 // ─── Secure Backend API call (no client-side keys) ────────────────────────────
 
@@ -134,23 +134,20 @@ export default function MentorPage() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
 
-  // Load chat history from Supabase PostgreSQL on mount / user change
+  // Real-time Firestore chat sync (live messages appear instantly across Web & Android)
   useEffect(() => {
     if (!user?.id) return;
-    let isMounted = true;
-    fetchMentorChatHistory(user.id).then(history => {
-      if (!isMounted) return;
+    const unsub = subscribeMentorChat(user.id, (history) => {
       if (history && history.length > 0) {
         setMessages(history.map(h => ({
-          id: h.id || String(Date.now()),
+          id: h.id,
           role: h.role,
           content: h.content,
-          timestamp: h.timestamp || new Date().toISOString(),
+          timestamp: h.createdAt || new Date().toISOString(),
         })));
       }
-    }).catch(err => console.warn('[Supabase] Load mentor chat warning:', err));
-
-    return () => { isMounted = false; };
+    });
+    return () => unsub();
   }, [user?.id]);
 
   // Auto-scroll to bottom on new messages
@@ -187,10 +184,9 @@ export default function MentorPage() {
     setTyping(true);
     setErrorMsg(null);
 
-    // Persist user prompt to Supabase
+    // Persist user prompt to Firestore (syncs live to Android)
     if (user?.id) {
-      saveMentorChatMessage(user.id, 'user', text.trim())
-        .catch(err => console.warn('[Supabase] Save mentor user message error:', err));
+      saveMentorMessageToFirestore(user.id, 'user', text.trim()).catch(() => {});
     }
 
     const role = selectedRole || 'Software Developer';
@@ -229,10 +225,9 @@ Guidelines:
       };
       setMessages(prev => [...prev, reply]);
 
-      // Persist AI mentor response to Supabase
+      // Persist AI mentor response to Firestore (syncs live to Android)
       if (user?.id) {
-        saveMentorChatMessage(user.id, 'assistant', replyContent)
-          .catch(err => console.warn('[Supabase] Save mentor assistant message error:', err));
+        saveMentorMessageToFirestore(user.id, 'assistant', replyContent).catch(() => {});
       }
 
     } catch (err: unknown) {
@@ -249,10 +244,9 @@ Guidelines:
       };
       setMessages(prev => [...prev, reply]);
 
-      // Persist fallback response to Supabase
+      // Persist fallback response to Firestore (syncs live to Android)
       if (user?.id) {
-        saveMentorChatMessage(user.id, 'assistant', fallback)
-          .catch(err => console.warn('[Supabase] Save mentor assistant message error:', err));
+        saveMentorMessageToFirestore(user.id, 'assistant', fallback).catch(() => {});
       }
     } finally {
       setTyping(false);
@@ -264,8 +258,7 @@ Guidelines:
     setMessages(fresh);
     if (storageKey) localStorage.removeItem(storageKey);
     if (user?.id) {
-      clearMentorChatHistory(user.id)
-        .catch(err => console.warn('[Supabase] Clear mentor chat error:', err));
+      clearMentorChatInFirestore(user.id).catch(() => {});
     }
   }, [storageKey, user]);
 

@@ -1,7 +1,7 @@
 import { useState, useMemo, useEffect } from 'react';
 import { INTERVIEW_QUESTIONS } from '../data/staticData';
 import { useApp } from '../context/AppContext';
-import { saveInterviewHistoryToSupabase, fetchInterviewHistoryFromSupabase } from '../supabase/supabaseService';
+import { saveInterviewRecordToFirestore, fetchInterviewHistoryFromFirestore } from '../firebase/firestoreSync';
 import {
   HelpCircle, ChevronDown, ChevronUp, Search, BookOpen, Code2, Brain,
   Users, Database, Shield, Zap, MessageSquare, Filter, Star, Target,
@@ -39,14 +39,14 @@ export default function QuestionsPage() {
   const [bookmarked, setBookmarked] = useState<Set<string>>(new Set());
   const [practicedIds, setPracticedIds] = useState<Set<string>>(new Set());
 
-  // Load practiced question history from Supabase
+  // Load practiced question history from Firebase Firestore (synced with Android)
   useEffect(() => {
     if (!user?.id) return;
-    fetchInterviewHistoryFromSupabase(user.id).then(history => {
+    fetchInterviewHistoryFromFirestore(user.id).then(history => {
       if (history && history.length > 0) {
         setPracticedIds(new Set(history.map(h => h.questionId)));
       }
-    }).catch(err => console.warn('[Supabase] Load interview history warning:', err));
+    }).catch(err => console.warn('[FirestoreSync] Load interview history warning:', err));
   }, [user?.id]);
 
   const togglePracticed = async (q: any) => {
@@ -58,13 +58,14 @@ export default function QuestionsPage() {
     });
 
     if (user?.id && isNowPracticed) {
-      await saveInterviewHistoryToSupabase({
-        userId: user.id,
+      await saveInterviewRecordToFirestore(user.id, {
         questionId: q.id,
         questionText: q.question,
         category: q.category,
         difficulty: q.difficulty,
-        completedAt: new Date().toISOString(),
+        userAnswer: '',
+        aiFeedback: '',
+        score: 100,
       });
     }
   };

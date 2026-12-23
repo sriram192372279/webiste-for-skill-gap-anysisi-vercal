@@ -4,19 +4,15 @@ import { auth } from '../firebase/config';
 import { onAuthStateChanged } from 'firebase/auth';
 import { performFullAnalysis, generateSkillGap, generateRoadmap, generatePlacementReadiness, analyzeJobDescription } from '../engine/analyzer';
 import {
-  saveResumeAnalysisToSupabase,
-  fetchLatestResumeAnalysisFromSupabase,
-  saveResumeVersionToSupabase,
-  fetchResumeVersionsFromSupabase,
-  saveRoadmapToSupabase,
-  fetchRoadmapFromSupabase,
-  updateRoadmapTaskInSupabase,
-  saveUserProfileToSupabase,
-  fetchUserProfileFromSupabase,
-  saveUserSkillsToSupabase,
-  saveUserProgressToSupabase,
-  fetchUserProgressFromSupabase,
-} from '../supabase/supabaseService';
+  saveUserSyncState,
+  subscribeUserSyncState,
+  saveAnalysisSnapshotToFirestore,
+  deleteAnalysisSnapshotFromFirestore,
+  clearAnalysisHistoryInFirestore,
+  subscribeAnalysisHistory,
+  saveResumeVersionToFirestore,
+  subscribeResumeVersions,
+} from '../firebase/firestoreSync';
 
 export type BackgroundStyle = 'aurora' | 'cyber-grid' | 'nebula' | 'minimal';
 
@@ -162,13 +158,29 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     document.documentElement.classList.remove('light');
   }, [state.selectedRole, state.selectedCompany, state.selectedIndustry, state.activeTheme, state.backgroundStyle]);
 
-  // Firebase auth listener with 100% Supabase PostgreSQL data persistence (no RTDB, no Firestore)
+  // Firebase Auth + Real-Time Firestore Live Sync (Flipkart-style cross-device sync)
   useEffect(() => {
-    const unsubscribeAuth = onAuthStateChanged(auth, async (firebaseUser) => {
+    let unsubUser: (() => void) | null = null;
+    let unsubHistory: (() => void) | null = null;
+    let unsubVersions: (() => void) | null = null;
+    let initialRemoteLoaded = false;
+
+    const unsubscribeAuth = onAuthStateChanged(auth, (firebaseUser) => {
+      // Clean up any previous user's listeners
+      unsubUser?.();
+      unsubHistory?.();
+      unsubVersions?.();
+      unsubUser = null;
+      unsubHistory = null;
+      unsubVersions = null;
+      initialRemoteLoaded = false;
+
       if (firebaseUser) {
         const userId = firebaseUser.uid;
+        const explicitUrlModule =
+          typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('module') : null;
 
-        // Initialize user session state
+        // Initialize user session state immediately
         setState(s => ({
           ...s,
           authLoading: false,
@@ -180,7 +192,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           resumeVersions: [],
           placementReadiness: null,
           isAnalyzing: false,
-          activeModule: (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('module')) || s.activeModule || 'dashboard',
+          activeModule: explicitUrlModule || s.activeModule || 'dashboard',
           user: {
             id: userId,
             name: firebaseUser.displayName || firebaseUser.email?.split('@')[0] || 'User',
@@ -197,90 +209,109 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           }
         }));
 
-        // 1. Fetch user profile from Supabase (profiles / user_profiles)
-        try {
-          const profile = await fetchUserProfileFromSupabase(userId);
-          if (profile) {
-            setState(s => {
-              if (s.user?.id !== userId) return s;
-              return {
-                ...s,
-                selectedRole: profile.targetRole || s.selectedRole,
-                selectedCompany: profile.targetCompany || s.selectedCompany,
-                selectedIndustry: profile.targetIndustry || s.selectedIndustry,
-                user: s.user ? { ...s.user, ...profile } : s.user,
-              };
-            });
-          }
-        } catch (err) {
-          console.warn('[Supabase] Load profile warning:', err);
-        }
+        // 1. Real-time listener on users/{uid} (live sync from Android or another Web tab)
+        unsubUser = subscribeUserSyncState(userId, (remote, fromRemote) => {
+          setState(s => {
+            if (s.user?.id !== userId) return s;
 
-        // 2. Fetch user progress (XP, Level, Streak) from Supabase
-        try {
-          const progress = await fetchUserProgressFromSupabase(userId);
-          if (progress) {
-            setState(s => {
-              if (s.user?.id !== userId) return s;
-              return {
-                ...s,
-                user: s.user ? {
-                  ...s.user,
-                  level: progress.level || s.user.level || 1,
-                  expPoints: progress.expPoints !== undefined ? progress.expPoints : (s.user.expPoints || 100),
-                  learningStreak: progress.learningStreak || s.user.learningStreak || 1,
-                } : s.user,
-              };
-            });
-          }
-        } catch (err) {
-          console.warn('[Supabase] Load progress warning:', err);
-        }
+            const shouldAutoResumeModule =
+              !initialRemoteLoaded && !explicitUrlModule && !!remote.activeModule;
+            initialRemoteLoaded = true;
 
-        // 3. Fetch latest resume analysis from Supabase PostgreSQL
-        try {
-          const savedAnalysis = await fetchLatestResumeAnalysisFromSupabase(userId);
-          if (savedAnalysis) {
-            setState(s => {
-              if (s.user?.id !== userId) return s;
-              return {
-                ...s,
-                resumeText: savedAnalysis.resumeText || s.resumeText,
-                resumeScore: savedAnalysis.score || s.resumeScore,
-                skillGap: savedAnalysis.skillGap || s.skillGap,
-                careerRisk: savedAnalysis.careerRisk || s.careerRisk,
-                roadmap: savedAnalysis.roadmap?.tasks?.length ? savedAnalysis.roadmap : s.roadmap,
-                placementReadiness: savedAnalysis.placementReadiness || s.placementReadiness,
-                selectedRole: savedAnalysis.role || s.selectedRole,
-                selectedCompany: savedAnalysis.company || s.selectedCompany,
-                selectedIndustry: savedAnalysis.industry || s.selectedIndustry,
-              };
-            });
-          }
-        } catch (err) {
-          console.warn('[Supabase] Load analysis warning:', err);
-        }
+            const nextRole = remote.selectedRole || s.selectedRole;
+            const nextCompany = remote.selectedCompany || s.selectedCompany;
+            const nextIndustry = remote.selectedIndustry || s.selectedIndustry;
+            const nextResumeText = remote.resumeText !== undefined ? remote.resumeText : s.resumeText;
+            const nextJd = remote.jobDescription !== undefined ? remote.jobDescription : s.jobDescription;
 
-        // 4. Fetch resume versions history from Supabase
-        try {
-          const versions = await fetchResumeVersionsFromSupabase(userId);
-          if (versions && versions.length > 0) {
+            // Always recompute via the exact web algorithm if remote sent resumeText without full score details
+            const needsRecompute =
+              Boolean(nextResumeText && nextResumeText.trim().length > 0) &&
+              (!remote.resumeScore ||
+                !remote.skillGap ||
+                (remote.resumeText !== undefined && remote.resumeText !== s.resumeText && !remote.resumeScore?.sectionAnalysis));
+
+            const computed = needsRecompute
+              ? performFullAnalysis(nextResumeText, nextRole, nextCompany, nextIndustry)
+              : null;
+
+            // Merge completed roadmap task IDs cleanly
+            let nextRoadmap = remote.roadmap?.tasks?.length
+              ? remote.roadmap
+              : (computed?.roadmap || s.roadmap);
+            if (nextRoadmap && Array.isArray(remote.completedTaskIds)) {
+              const doneSet = new Set(remote.completedTaskIds);
+              const mergedTasks = nextRoadmap.tasks.map(t => ({
+                ...t,
+                completed: doneSet.has(t.id) || t.completed,
+              }));
+              const pct = mergedTasks.length > 0
+                ? Math.round((mergedTasks.filter(t => t.completed).length / mergedTasks.length) * 100)
+                : 0;
+              nextRoadmap = { ...nextRoadmap, tasks: mergedTasks, completionPercentage: pct };
+            }
+
+            const notice: WindowNotice | null =
+              fromRemote && remote.lastDevice === 'android'
+                ? {
+                    title: 'Synced Live from Android',
+                    message: remote.activeModule
+                      ? `Latest updates received (${nextRole} · ${remote.activeModule}).`
+                      : `Latest updates received (${nextRole}).`,
+                    type: 'success',
+                  }
+                : s.windowNotice;
+
+            return {
+              ...s,
+              selectedRole: nextRole,
+              selectedCompany: nextCompany,
+              selectedIndustry: nextIndustry,
+              resumeText: nextResumeText,
+              jobDescription: nextJd,
+              jdAnalysis: nextJd.trim() ? analyzeJobDescription(nextJd, nextResumeText) : s.jdAnalysis,
+              resumeScore: remote.resumeScore || computed?.score || s.resumeScore,
+              skillGap: remote.skillGap || computed?.skillGap || s.skillGap,
+              careerRisk: remote.careerRisk || computed?.careerRisk || s.careerRisk,
+              roadmap: nextRoadmap,
+              placementReadiness: remote.placementReadiness || computed?.placementReadiness || s.placementReadiness,
+              activeModule: shouldAutoResumeModule ? remote.activeModule! : s.activeModule,
+              windowNotice: notice,
+              user: s.user
+                ? {
+                    ...s.user,
+                    name: remote.name || s.user.name,
+                    email: remote.email || s.user.email,
+                    targetRole: nextRole,
+                    targetCompany: nextCompany,
+                    targetIndustry: nextIndustry,
+                    level: remote.level ?? s.user.level,
+                    expPoints: remote.expPoints ?? s.user.expPoints,
+                    learningStreak: remote.learningStreak ?? s.user.learningStreak,
+                  }
+                : s.user,
+            };
+          });
+        });
+
+        // 2. Real-time Analysis History listener
+        unsubHistory = subscribeAnalysisHistory(userId, (items) => {
+          if (items.length > 0) {
+            try {
+              localStorage.setItem('pdd_analysis_history', JSON.stringify(items));
+            } catch {
+              // ignore storage quota errors
+            }
+            setState(s => (s.user?.id === userId ? { ...s, analysisHistory: items } : s));
+          }
+        });
+
+        // 3. Real-time Resume Versions listener
+        unsubVersions = subscribeResumeVersions(userId, (versions) => {
+          if (versions.length > 0) {
             setState(s => (s.user?.id === userId ? { ...s, resumeVersions: versions } : s));
           }
-        } catch (err) {
-          console.warn('[Supabase] Load versions warning:', err);
-        }
-
-        // 5. Fetch persistent learning roadmap from Supabase
-        try {
-          const savedRoadmap = await fetchRoadmapFromSupabase(userId);
-          if (savedRoadmap && savedRoadmap.tasks?.length > 0) {
-            setState(s => (s.user?.id === userId ? { ...s, roadmap: savedRoadmap } : s));
-          }
-        } catch (err) {
-          console.warn('[Supabase] Load roadmap warning:', err);
-        }
-
+        });
       } else {
         // User signed out — reset all user and analysis data
         localStorage.removeItem('skillgap_state');
@@ -302,6 +333,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     });
 
     return () => {
+      unsubUser?.();
+      unsubHistory?.();
+      unsubVersions?.();
       unsubscribeAuth();
     };
   }, []);
@@ -311,7 +345,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const setResumeText = useCallback((text: string) => setState(s => ({ ...s, resumeText: text })), []);
 
   const setActiveModule = useCallback((module: string) => {
-    setState(s => ({ ...s, activeModule: module }));
+    setState(s => {
+      if (s.user?.id) {
+        saveUserSyncState(s.user.id, { activeModule: module }).catch(() => {});
+      }
+      return { ...s, activeModule: module };
+    });
     if (typeof window !== 'undefined' && window.history?.replaceState) {
       try {
         const url = new URL(window.location.href);
@@ -328,9 +367,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   
   const setSelectedRole = useCallback((role: string) => {
     setState(s => {
-      if (s.user) {
-        saveUserProfileToSupabase({ id: s.user.id, targetRole: role })
-          .catch(err => console.warn('[Supabase] Update role warning:', err));
+      if (s.user?.id) {
+        saveUserSyncState(s.user.id, { selectedRole: role }).catch(() => {});
       }
       return { ...s, selectedRole: role };
     });
@@ -338,20 +376,24 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const setSelectedCompany = useCallback((company: string) => {
     setState(s => {
-      if (s.user) {
-        saveUserProfileToSupabase({ id: s.user.id, targetCompany: company })
-          .catch(err => console.warn('[Supabase] Update company warning:', err));
+      if (s.user?.id) {
+        saveUserSyncState(s.user.id, { selectedCompany: company }).catch(() => {});
       }
       return { ...s, selectedCompany: company };
     });
   }, []);
 
   const setJobDescription = useCallback((jd: string) => {
-    setState(s => ({
-      ...s,
-      jobDescription: jd,
-      jdAnalysis: jd.trim() ? analyzeJobDescription(jd, s.resumeText) : null,
-    }));
+    setState(s => {
+      if (s.user?.id) {
+        saveUserSyncState(s.user.id, { jobDescription: jd }).catch(() => {});
+      }
+      return {
+        ...s,
+        jobDescription: jd,
+        jdAnalysis: jd.trim() ? analyzeJobDescription(jd, s.resumeText) : null,
+      };
+    });
   }, []);
 
   const analyzeResume = useCallback((text: string, roleOverride?: string, companyOverride?: string, industryOverride?: string, jdOverride?: string, fileNameOverride?: string) => {
@@ -407,49 +449,44 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             : ['First resume analyzed'],
         };
 
+        const currentExp = s.user?.expPoints || 100;
+        const newExp = currentExp + 50;
+        const newLevel = Math.floor(newExp / 500) + 1;
+        const completedTaskIds = roadmap.tasks.filter(t => t.completed).map(t => t.id);
+
         if (s.user) {
           const userId = s.user.id;
+          const userName = s.user.name;
+          const userEmail = s.user.email;
+          const streak = s.user.learningStreak || 1;
           setTimeout(() => {
-            // 1. Save resume, analysis, and roadmap to Supabase PostgreSQL
-            saveResumeAnalysisToSupabase({
-              userId,
+            // Sync EVERYTHING live to Firestore (instant Flipkart-style Android sync!)
+            saveUserSyncState(userId, {
+              name: userName,
+              email: userEmail,
+              selectedRole: role,
+              selectedCompany: company,
+              selectedIndustry: industry,
               resumeText: text,
-              role,
-              company,
-              industry,
-              score,
+              lastFileName: fileNameOverride || 'Uploaded_Resume.pdf',
+              jobDescription: jdText,
+              resumeScore: score,
               skillGap: gap,
               careerRisk: risk,
               roadmap,
+              completedTaskIds,
               placementReadiness: placement,
-            }).catch(err => console.warn('[Supabase] Save analysis error:', err));
-
-            // 2. Save version history to Supabase
-            saveResumeVersionToSupabase(userId, newVersion)
-              .catch(err => console.warn('[Supabase] Save version error:', err));
-
-            // 3. Save profile to Supabase (profiles / user_profiles)
-            saveUserProfileToSupabase({
-              id: userId,
-              targetRole: role,
-              targetCompany: company,
-              targetIndustry: industry,
-            }).catch(err => console.warn('[Supabase] Save profile error:', err));
-
-            // 4. Save user skills per role to Supabase (user_skills)
-            saveUserSkillsToSupabase(userId, role, gap.matchingSkills, gap.missingSkills)
-              .catch(err => console.warn('[Supabase] Save user skills error:', err));
-
-            // 5. Update user progress in Supabase (+50 XP for completing analysis)
-            const currentExp = s.user?.expPoints || 100;
-            const newExp = currentExp + 50;
-            const newLevel = Math.floor(newExp / 500) + 1;
-            saveUserProgressToSupabase({
-              userId,
+              activeModule: s.activeModule || 'resume',
               level: newLevel,
               expPoints: newExp,
-              learningStreak: s.user?.learningStreak || 1,
-            }).catch(err => console.warn('[Supabase] Save progress error:', err));
+              learningStreak: streak,
+            }).catch(err => console.warn('[FirestoreSync] Save analysis warning:', err));
+
+            saveAnalysisSnapshotToFirestore(userId, snapshot)
+              .catch(err => console.warn('[FirestoreSync] Save snapshot warning:', err));
+
+            saveResumeVersionToFirestore(userId, newVersion)
+              .catch(err => console.warn('[FirestoreSync] Save version warning:', err));
           }, 0);
         }
 
@@ -469,6 +506,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           selectedRole: role,
           selectedCompany: company,
           selectedIndustry: industry,
+          user: s.user ? { ...s.user, expPoints: newExp, level: newLevel } : s.user,
         };
       });
     }, 800);
@@ -504,6 +542,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       } catch {
         // Ignore storage errors
       }
+      if (s.user?.id) {
+        deleteAnalysisSnapshotFromFirestore(s.user.id, snapshotId).catch(() => {});
+      }
       return { ...s, analysisHistory: next };
     });
   }, []);
@@ -514,29 +555,37 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     } catch {
       // Ignore storage errors
     }
-    setState(s => ({ ...s, analysisHistory: [] }));
+    setState(s => {
+      if (s.user?.id) {
+        clearAnalysisHistoryInFirestore(s.user.id).catch(() => {});
+      }
+      return { ...s, analysisHistory: [] };
+    });
   }, []);
 
   const updateRoadmapTask = useCallback((taskId: string, completed: boolean) => {
     setState(s => {
       if (!s.roadmap) return s;
       const tasks = s.roadmap.tasks.map(t => t.id === taskId ? { ...t, completed } : t);
-      const pct = Math.round((tasks.filter(t => t.completed).length / tasks.length) * 100);
+      const pct = tasks.length > 0 ? Math.round((tasks.filter(t => t.completed).length / tasks.length) * 100) : 0;
+      const nextRoadmap = { ...s.roadmap, tasks, completionPercentage: pct };
+      const completedTaskIds = tasks.filter(t => t.completed).map(t => t.id);
 
-      if (s.user) {
-        updateRoadmapTaskInSupabase(s.user.id, taskId, completed)
-          .catch(err => console.warn('[Supabase] Update roadmap task error:', err));
+      if (s.user?.id) {
+        saveUserSyncState(s.user.id, {
+          roadmap: nextRoadmap,
+          completedTaskIds,
+        }).catch(() => {});
       }
 
-      return { ...s, roadmap: { ...s.roadmap, tasks, completionPercentage: pct } };
+      return { ...s, roadmap: nextRoadmap };
     });
   }, []);
 
   const setSelectedIndustry = useCallback((industry: string) => {
     setState(s => {
-      if (s.user) {
-        saveUserProfileToSupabase({ id: s.user.id, targetIndustry: industry })
-          .catch(err => console.warn('[Supabase] Update industry warning:', err));
+      if (s.user?.id) {
+        saveUserSyncState(s.user.id, { selectedIndustry: industry }).catch(() => {});
       }
       return { ...s, selectedIndustry: industry };
     });

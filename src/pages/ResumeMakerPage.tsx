@@ -7,7 +7,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { parseResumeTextToFormData, extractSkills, type ResumeBuilderFormData } from '../engine/analyzer';
-import { saveResumeBuilderDataToSupabase, fetchResumeBuilderDataFromSupabase } from '../supabase/supabaseService';
+import { saveBuilderDraftToFirestore, fetchBuilderDraftFromFirestore } from '../firebase/firestoreSync';
 // @ts-ignore
 import html2pdf from 'html2pdf.js';
 
@@ -277,22 +277,22 @@ export default function ResumeMakerPage() {
   const [isCloudSaving, setIsCloudSaving] = useState(false);
   const [cloudNotice, setCloudNotice] = useState<string | null>(null);
 
-  // Load saved builder data from Supabase PostgreSQL when user is signed in
+  // Load saved builder data from Firebase Firestore when user is signed in
   useEffect(() => {
     if (!user?.id) return;
-    fetchResumeBuilderDataFromSupabase(user.id).then(saved => {
+    fetchBuilderDraftFromFirestore(user.id).then(saved => {
       if (saved?.formData && Object.keys(saved.formData).length > 0) {
-        setFormData(saved.formData);
+        setFormData(saved.formData as any);
         if (saved.templateId) setTemplate(saved.templateId as TemplateId);
         if (saved.formatTypeId) setFormatType(saved.formatTypeId as FormatTypeId);
         if (saved.fontFamily) setFontFamily(saved.fontFamily as FontFamily);
         if (saved.accentColor) setAccentColor(saved.accentColor as AccentColor);
-        setLastSavedTime('Synced from Supabase');
+        setLastSavedTime('Synced from Cloud');
       }
-    }).catch(err => console.warn('[Supabase] Load builder data warning:', err));
+    }).catch(err => console.warn('[FirestoreSync] Load builder data warning:', err));
   }, [user?.id]);
 
-  // Auto-save to localStorage & Supabase on change
+  // Auto-save to localStorage & Firestore on change
   useEffect(() => {
     setIsSaved(false);
     const timeout = setTimeout(() => {
@@ -303,15 +303,14 @@ export default function ResumeMakerPage() {
         setIsSaved(true);
 
         if (user?.id) {
-          saveResumeBuilderDataToSupabase({
-            userId: user.id,
+          saveBuilderDraftToFirestore(user.id, {
             title: formData.name ? `${formData.name}'s Resume` : 'My Resume',
             templateId: template,
             formatTypeId: formatType,
             fontFamily: fontFamily,
             accentColor: accentColor,
-            formData: formData,
-          }).catch(err => console.warn('[Supabase] Auto-save error:', err));
+            formData: formData as unknown as Record<string, unknown>,
+          }).catch(err => console.warn('[FirestoreSync] Auto-save error:', err));
         }
       } catch (e) {
         console.warn('Failed saving draft to localStorage', e);
@@ -322,28 +321,27 @@ export default function ResumeMakerPage() {
 
   const handleManualSaveToCloud = async () => {
     if (!user?.id) {
-      alert('Please log in with Firebase to save your resume to Supabase cloud.');
+      alert('Please log in to save your resume to Cloud Sync.');
       return;
     }
     setIsCloudSaving(true);
     try {
-      const ok = await saveResumeBuilderDataToSupabase({
-        userId: user.id,
+      const ok = await saveBuilderDraftToFirestore(user.id, {
         title: formData.name ? `${formData.name}'s Resume` : 'My Resume',
         templateId: template,
         formatTypeId: formatType,
         fontFamily: fontFamily,
         accentColor: accentColor,
-        formData: formData,
+        formData: formData as unknown as Record<string, unknown>,
       });
       if (ok) {
-        setCloudNotice('Resume successfully saved to Supabase!');
+        setCloudNotice('Resume synced live to Cloud & Android!');
       } else {
-        setCloudNotice('Saved locally. (Add Supabase Anon Key in .env to sync to cloud)');
+        setCloudNotice('Saved locally. Enable Firestore rules in Firebase Console for live sync.');
       }
       setTimeout(() => setCloudNotice(null), 4000);
     } catch (e) {
-      console.error('Error saving resume to Supabase:', e);
+      console.error('Error saving resume to Firestore:', e);
     } finally {
       setIsCloudSaving(false);
     }
@@ -700,10 +698,10 @@ export default function ResumeMakerPage() {
               onClick={handleManualSaveToCloud}
               disabled={isCloudSaving}
               className="btn-secondary py-2.5 px-3.5 text-xs font-semibold flex items-center gap-1.5 border border-primary-500/30 hover:border-primary-500/60 text-primary-300"
-              title="Save resume to Supabase cloud"
+              title="Sync resume live to Cloud & Android"
             >
               {isCloudSaving ? <Loader size={13} className="animate-spin" /> : <Cloud size={13} />}
-              {isCloudSaving ? 'Saving...' : 'Save to Supabase'}
+              {isCloudSaving ? 'Syncing...' : 'Sync to Cloud'}
             </button>
             <button 
               onClick={handleDownloadPdf}
